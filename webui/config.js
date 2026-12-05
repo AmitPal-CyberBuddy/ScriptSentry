@@ -26,7 +26,6 @@
   }
 
   var host = window.location.hostname || "";
-  var isLocalHost = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/.test(host);
   // A private-network host (LAN address, container/preview host such as
   // *.e2b.app, or intranet name) is served BY this engine too. Only the
   // hosted GitHub Pages build has to reach across to 127.0.0.1: there the

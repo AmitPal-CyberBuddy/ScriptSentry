@@ -177,6 +177,50 @@ class VaptStyleTest(unittest.TestCase):
                          "vapt.css references design tokens styles.css never declares")
 
 
+class VaptCharsetTest(unittest.TestCase):
+    """Every text response must declare UTF-8, or the UI renders mojibake.
+
+    ``end_headers`` sends ``X-Content-Type-Options: nosniff``, which forbids
+    the browser from sniffing. ``mimetypes`` returns bare ``text/html`` for
+    .html/.css/.js, so with nosniff the browser falls back to Latin-1 and each
+    UTF-8 character (``->``, em dash, middot) becomes ``â†’``. The header and
+    the nosniff header only make sense together, which is why this is asserted
+    as a pair rather than as a bare string match.
+    """
+
+    def _guess(self, filename):
+        # `super().guess_type()` needs a real instance, not the bare class.
+        # No socket is attached: guess_type only reads the filename.
+        from api.http import BaseHandler
+        return BaseHandler.__new__(BaseHandler).guess_type(filename)
+
+    def test_text_types_declare_utf8(self):
+        for name in ("index.html", "app.js", "vapt.css", "styles.css",
+                     "site.webmanifest", "report.txt", "data.csv"):
+            ctype = self._guess(name)
+            self.assertIn("charset=utf-8", ctype,
+                          f"{name} served as {ctype!r}: the browser assumes Latin-1")
+
+    def test_charset_is_not_double_appended(self):
+        for name in ("index.html", "app.js"):
+            ctype = self._guess(name)
+            self.assertEqual(1, ctype.lower().count("charset="),
+                             f"{name} declared the charset twice: {ctype!r}")
+
+    def test_binary_types_are_left_alone(self):
+        # A charset on an image is meaningless and can confuse strict clients.
+        for name in ("favicon.svg", "logo.png", "font.woff2"):
+            ctype = self._guess(name)
+            self.assertNotIn("charset", ctype, f"{name} should not carry a charset")
+
+    def test_nosniff_is_sent(self):
+        """The charset only matters because sniffing is disabled."""
+        with open(os.path.join(ROOT, "api", "http.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertIn("nosniff", src,
+                      "nosniff without charset is the exact mojibake bug")
+
+
 class VaptAssetResolutionTest(unittest.TestCase):
     """Assets must resolve the way the ENGINE serves these pages.
 

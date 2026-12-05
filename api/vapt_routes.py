@@ -115,6 +115,14 @@ class VaptRoutesMixin:
         return False
 
     def _handle_vapt_get(self, parsed):
+        # Same gate as the JS analyzer's /api/status and /api/result. The scan
+        # POST already required the token, but these two reads did not: an
+        # unauthenticated caller could poll job results and pull the full
+        # report -- targets, open ports, exposed files -- out of a running
+        # engine. The docstring at the top of this module claimed auth was
+        # enforced "before dispatch", and for GET it was not.
+        if not self._require_api_auth():
+            return True
         if parsed.path == "/api/vapt/status":
             job_id = self._query_param(parsed, "job_id", "")
             status = jobs.status(job_id)

@@ -42,7 +42,13 @@ class BaseHandler(SimpleHTTPRequestHandler):
         renders as mojibake (``â†’``). The UI is UTF-8 by declaration; say so.
         """
         base = super().guess_type(path)
-        if isinstance(base, str) and base.startswith("text/") and "charset" not in base:
+        if not isinstance(base, str) or "charset" in base:
+            return base
+        # `text/*` is the obvious half. The other half is the "+json" family:
+        # a web manifest is UTF-8 text served as application/manifest+json,
+        # and with nosniff a missing charset there is the same Latin-1 guess.
+        # JSON is UTF-8 by RFC 8259 wherever it is not otherwise labelled.
+        if base.startswith("text/") or base.endswith("+json") or base == "application/json":
             return base + "; charset=utf-8"
         return base
 

@@ -652,6 +652,25 @@ class VaptApiTest(_ServerMixin, unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(data)["target"], self.target)
 
+    def test_read_endpoints_require_the_token(self):
+        """Poll results must not be readable without the pairing token.
+
+        The scan POST was gated but the two GETs were not, so anyone who could
+        reach the port could pull a finished report -- targets, open ports,
+        exposed files -- straight out of the engine. Every other test in this
+        class sends a token, which is exactly why the hole survived.
+        """
+        for path in ("/api/vapt/status?job_id=deadbeef",
+                     "/api/vapt/result?job_id=deadbeef",
+                     "/api/vapt/status"):
+            status, data = self._request(path)  # no token at all
+            self.assertEqual(401, status, f"{path} leaked without a token")
+            self.assertIn("token", json.loads(data)["error"].lower())
+
+            # A wrong token must be refused exactly like a missing one.
+            status, _ = self._request(path, token="not-the-real-token")
+            self.assertEqual(401, status, f"{path} accepted a bad token")
+
     def test_unknown_job_is_404(self):
         for path in ("/api/vapt/status?job_id=deadbeef",
                      "/api/vapt/result?job_id=deadbeef"):
