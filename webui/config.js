@@ -26,10 +26,15 @@
   }
 
   var host = window.location.hostname || "";
-  var isLocalHost = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/.test(host);
+  var isLocalHost = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/.test(host);
+  // A private-network host (LAN address, container/preview host such as
+  // *.e2b.app, or intranet name) is served BY this engine too. Only the
+  // hosted GitHub Pages build has to reach across to 127.0.0.1: there the
+  // page's own origin has no API at all.
+  var isGithubPages = /\.github\.io$/.test(host);
 
-  window.SCRIPTSENTRY_API = window.SCRIPTSENTRY_API || (isLocalHost
-    ? window.location.origin  // served locally by server.py
-    : "http://127.0.0.1:8000"); // hosted UI → user's local engine
+  window.SCRIPTSENTRY_API = window.SCRIPTSENTRY_API || (isGithubPages
+    ? "http://127.0.0.1:8000" // hosted UI → the visitor's local engine
+    : window.location.origin); // served by server.py (loopback or LAN/preview)
   window.SCRIPTSENTRY_API_TOKEN = window.SCRIPTSENTRY_API_TOKEN || "";
 })();

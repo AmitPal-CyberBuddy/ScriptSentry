@@ -66,7 +66,19 @@ SCAN_PROFILES = {
         "max_secrets": 10,
         "max_keys": 5,
     },
+    # VAPT profiles (recon ports, fuzz wordlist, request caps)
+    "thorough": {
+        "max_depth": 7,
+        "timeout": 20,
+        "max_files": 100,
+        "max_secrets": 50,
+        "max_keys": 20,
+    },
 }
+
+# VAPT scan types → enabled modules (see core/vapt_service.py)
+VAPT_SCAN_TYPES = ("full", "recon", "vuln", "fuzz", "js")
+VAPT_PROFILES = ("fast", "balanced", "thorough")
 
 
 # ===============================

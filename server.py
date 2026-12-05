@@ -24,6 +24,7 @@ still importable from here, and ``python -m server``/``python server.py``
 behave exactly as before.
 """
 import argparse
+import os
 
 from api import DashboardHandler, API_TOKEN, WEB_ROOT  # noqa: F401  (embedder contract)
 from api.settings import (  # noqa: F401  (embedder contract)
@@ -40,14 +41,19 @@ from http.server import ThreadingHTTPServer
 
 
 def make_server(host="127.0.0.1", port=8000):
+    # api.auth trusts the origin whose host matches the binding — but only
+    # when that binding is deliberately non-loopback. Record the decision
+    # here so callers that use make_server() directly (Docker, tests,
+    # embedders) get the same same-origin behaviour as the CLI.
+    os.environ.setdefault("SCRIPTSENTRY_HOST", host)
     handler = DashboardHandler
     return ThreadingHTTPServer((host, port), handler)
 
 
 def main():
     parser = argparse.ArgumentParser(description="ScriptSentry Web dashboard")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=int(__import__("os").environ.get("PORT", "8000")))
+    parser.add_argument("--host", default=os.environ.get("SCRIPTSENTRY_HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
     args = parser.parse_args()
 
     server = make_server(args.host, args.port)

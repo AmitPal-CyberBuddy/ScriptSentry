@@ -22,6 +22,34 @@ cloud; there are no accounts and no API keys required for core analysis.
 
 ---
 
+## Two tools, one engine
+
+| Surface | What it does | Where |
+|---|---|---|
+| **VAPT console** (default) | Full assessment: recon → web vulnerability checks → fuzzing → JS analysis → one consolidated report with risk score and HTML/TXT/JSON/CSV export | `/` or `/vapt/` |
+| **JS analyzer** | The original deep JavaScript analysis console: taint flows, secrets, attack surface, runtime evidence | `/tool/` |
+
+Methodology, scan types, remediation guidance, and the authorization rules
+are documented in **[Help & methodology](/help/)** (source:
+[`webui/help/index.html`](webui/help/index.html)). The build plan lives in
+[`VAPT_PLAN.md`](VAPT_PLAN.md).
+
+### VAPT scan types
+
+| Scan type | Phases | Use it when |
+|---|---|---|
+| `full` | recon + vuln + fuzz + JS | A complete assessment is expected |
+| `recon` | DNS, headers, tech fingerprint, TLS, ports | First contact with a target; scope discovery |
+| `vuln` | recon + web vulnerability checks | You know the target and want the flaw list |
+| `fuzz` | recon + directory/parameter discovery | Looking for forgotten endpoints and hidden params |
+| `js` | JS engine only | The legacy ScriptSentry workflow |
+
+Profiles bound the work: `fast` (10 ports, small wordlist, 200 requests),
+`balanced` (20 / medium / 500), `thorough` (50 / medium / 1000). Every request
+is rate-limited and cancellable; nothing is ever exploited. See
+[`docs/VAPT.md`](docs/VAPT.md) for the full methodology and
+[`docs/RULES.md`](docs/RULES.md) for rule-level detail.
+
 ## What it finds
 
 - 🔐 **Secrets & credentials** — JWTs, API keys, auth headers, crypto keys/IVs
@@ -193,6 +221,16 @@ browser tab only and is sent as an `X-ScriptSentry-Token` header.
 ### Command line
 
 ```bash
+# Full VAPT assessment: recon + vulns + fuzzing + JS, consolidated report
+python3 main.py --vapt https://example.com --profile balanced --format all
+
+# Narrower passes: recon only, or web vulnerabilities only
+python3 main.py --vapt https://example.com --scan-type recon --profile fast
+python3 main.py --vapt https://example.com --scan-type vuln --fail-on high
+
+# Lab target on a private address (opt-in for this run only)
+python3 main.py --vapt http://10.0.0.5 --no-private-block --format html txt
+
 # Scan a live site (discovers & recursively analyzes every script)
 python3 main.py https://example.com --profile balanced --format all
 
@@ -474,7 +512,45 @@ keeps stays on the machine where the engine runs. Here is the full story:
   Set `SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1` only when you are explicitly
   authorized to scan local/private targets.
 
+### Engine environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SCRIPTSENTRY_API_TOKEN` | random per process | Fixed pairing token (useful for scripted/demo runs) |
+| `SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS` | off | Permit scanning private/reserved addresses (lab use) |
+| `SCRIPTSENTRY_ALLOWED_ORIGINS` | empty | Exact extra browser origins allowed to call the API |
+| `SCRIPTSENTRY_HOST` / `PORT` | `127.0.0.1` / `8000` | Default bind address and port |
+| `SCRIPTSENTRY_DEMO` | off | **Demo mode**: `/api/health` publishes the pairing token so a browser console can pair itself. Never enable on a shared machine. |
+| `SCRIPTSENTRY_WEBUI_DIR` | auto | Serve the dashboard from a specific directory |
+| `SCRIPTSENTRY_HISTORY` / `_MAX` | on / 200 | Scan history recording and retention |
+
+Demo mode exists because a preview/container URL has no terminal to copy a
+token from: the console probes the advertised token once and stores it in
+`sessionStorage` only if it works. A normal engine never publishes it.
+
 ---
+
+## Portfolio framing (VAPT roles)
+
+ScriptSentry is deliberately scoped as an **evidence-first VAPT toolkit**, not
+an exploitation framework. That distinction is the interesting part of the
+work for Penetration Tester, Application Security Consultant, and Associate
+Security Analyst (VAPT) roles, and this repository maps to it directly:
+
+| Resume line | Where the evidence lives |
+|---|---|
+| "Built a local-only vulnerability assessment toolkit (Python, stdlib HTTP, SQLite)" | `server.py`, `api/`, `core/jobs.py`, `core/history.py` |
+| "Implemented reconnaissance and web vulnerability checks mapped to OWASP Top 10 / CWE" | `core/recon.py`, `core/vuln_scanner.py` — every finding carries `cwe` and `owasp` |
+| "Wrote bounded, rate-limited fuzzing and content discovery" | `core/fuzzer.py`, profiles in `config.py` |
+| "Produced consolidated VAPT reports with explainable risk scoring and executive summaries" | `core/vapt_report.py`, exports at `/api/vapt/report` |
+| "Enforced engagement safety controls: authorization gate, SSRF policy, private-target blocking, request caps, cancellation" | `webui/vapt/index.html` (auth checkbox), `core/url_policy.py`, `--no-private-block` opt-in, `api/vapt_routes.py` |
+| "Tested the tooling itself: 700+ unit/contract tests including a headless console render harness" | `tests/test_vapt.py`, `tests/test_vapt_ui.py`, `tests/ui_smoke/` |
+
+How to talk about it in an interview: pick one finding id (`missing_csp`,
+`cors_wildcard`, `open_redirect`), show the probe, the evidence string, the
+severity/confidence split, the CWE/OWASP mapping, and the remediation text the
+report emits. The tool is honest about its limits — it reports triage signals
+and never claims exploitation.
 
 ## Project status
 

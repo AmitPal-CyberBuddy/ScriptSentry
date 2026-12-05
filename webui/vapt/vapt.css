@@ -1,0 +1,98 @@
+/* ScriptSentry VAPT console — clean, minimal, must-haves only.
+   Reuses design tokens from ../styles.css; this file adds only VAPT layout. */
+
+.vapt-hero { display:grid; grid-template-columns: 1.2fr .8fr; gap: clamp(20px,3vw,40px); align-items:start; padding: clamp(28px,4vw,56px) 0 clamp(20px,2vw,32px); }
+.vapt-hero-copy h1 { font-size: clamp(28px,3.4vw,44px); line-height:1.08; margin: 10px 0 12px; letter-spacing:-.02em; }
+.vapt-hero-copy p { color: var(--muted); font-size: clamp(15px,1.2vw,17px); line-height:1.6; max-width: 62ch; }
+.vapt-hero .badges { display:flex; flex-wrap:wrap; gap:8px; margin: 16px 0; }
+.vapt-hero .badge { border:1px solid var(--hairline); border-radius:999px; padding:6px 12px; font-size:12.5px; color:var(--muted); background: rgba(255,255,255,.02); }
+.vapt-hero .hero-cta { display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; }
+@media (max-width: 900px){ .vapt-hero{ grid-template-columns:1fr; } }
+
+/* `.btn` is already the primary CTA style in styles.css; `primary` is kept
+   as an explicit modifier on the start button (and made a no-op here so the
+   class audit has no undefined names). */
+.btn.primary { color: #04131c; }
+
+.vapt-console { padding: clamp(16px,2vw,28px); }
+.vapt-legal { font-size:13px; color:var(--muted); }
+.vapt-legal label { display:flex; gap:8px; align-items:center; cursor:pointer; }
+.vapt-legal input { accent-color: var(--primary); }
+
+.vapt-form { display:grid; gap:18px; margin-top:16px; }
+.vapt-field label { display:block; font-size:13px; font-weight:600; color:var(--text); margin-bottom:8px; }
+.vapt-field--target input[type="text"] { width:100%; background: var(--bg-2); border:1px solid var(--hairline-strong); border-radius:10px; padding:12px 14px; color:var(--text); font: 14px/1.4 var(--font-mono); outline:none; }
+.vapt-field--target input[type="text"]:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(34,211,238,.15); }
+.vapt-field--token input { width:100%; background: var(--bg-2); border:1px solid var(--hairline-strong); border-radius:10px; padding:10px 14px; color:var(--text); font: 13px/1.4 var(--font-mono); outline:none; }
+.vapt-field--token input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(34,211,238,.15); }
+.vapt-field--token.is-paired input { border-color: var(--success); }
+.vapt-target-row { display:flex; gap:10px; flex-wrap:wrap; }
+.vapt-target-row input { flex:1 1 320px; }
+.vapt-hint { font-size:12.5px; color:var(--faint); margin-top:8px; line-height:1.5; }
+.vapt-grid { display:grid; grid-template-columns: 1.2fr .8fr 1fr; gap:16px; }
+@media (max-width: 900px){ .vapt-grid{ grid-template-columns:1fr; } }
+.vapt-field select { width:100%; background: var(--bg-2); border:1px solid var(--hairline-strong); border-radius:10px; padding:10px 12px; color:var(--text); }
+.pill-group { display:flex; flex-wrap:wrap; gap:8px; }
+.pill { border:1px solid var(--hairline-strong); background: rgba(255,255,255,.02); color:var(--muted); border-radius:999px; padding:8px 14px; font-size:13px; cursor:pointer; }
+.pill.is-active { background: rgba(34,211,238,.12); border-color: var(--primary); color: var(--text); }
+.check-group { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.check-group label { display:flex; gap:8px; align-items:center; font-weight:500; font-size:13.5px; cursor:pointer; margin:0; }
+.check-group input { accent-color: var(--primary); }
+
+.vapt-progress { border:1px solid var(--hairline); border-radius:12px; padding:14px; background: rgba(255,255,255,.015); }
+.vapt-progress-head { display:flex; justify-content:space-between; font-size:13px; color:var(--muted); margin-bottom:8px; }
+.progress-track { height:8px; background: rgba(255,255,255,.06); border-radius:999px; overflow:hidden; }
+.progress-fill { height:100%; background: linear-gradient(90deg, var(--primary), var(--accent)); transition: width .4s ease; }
+.phase-steps { display:flex; gap:6px; list-style:none; padding:0; margin:12px 0 6px; flex-wrap:wrap; }
+.phase-steps li { flex:1; min-width:90px; text-align:center; font-size:12px; color:var(--faint); border:1px solid var(--hairline); border-radius:8px; padding:7px 6px; }
+.phase-steps li.is-active { color:var(--text); border-color:var(--primary); background: rgba(34,211,238,.08); }
+.phase-steps li.is-done { color:var(--success); border-color: rgba(52,211,153,.4); }
+.vapt-log { font: 12px/1.6 var(--font-mono); color:var(--muted); max-height:120px; overflow:auto; white-space:pre-wrap; margin-top:8px; }
+.vapt-error { border:1px solid rgba(255,77,109,.4); background: rgba(255,77,109,.08); color:#ffb3c1; border-radius:10px; padding:12px 14px; font-size:13.5px; }
+
+.vapt-summary { display:grid; grid-template-columns: repeat(5,1fr); gap:12px; margin: 22px 0 14px; }
+@media (max-width: 900px){ .vapt-summary{ grid-template-columns: repeat(2,1fr); } }
+.summary-card { border:1px solid var(--hairline); border-radius:12px; padding:14px; background: var(--panel); }
+.summary-card .k { font-size:11.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); }
+.summary-card .v { font-size:28px; font-weight:700; margin-top:4px; }
+.summary-card .s { font-size:12.5px; color:var(--muted); margin-top:2px; }
+.sev-critical { color: var(--danger); } .sev-high { color: var(--warning); } .sev-medium { color: var(--primary); } .sev-low { color: var(--success); }
+
+.vapt-tabs { margin: 8px 0 0; }
+.vapt-panels { border:1px solid var(--hairline); border-top:none; border-radius:0 0 12px 12px; background: var(--panel); padding: 18px; min-height: 220px; }
+.vapt-panel { display:none; } .vapt-panel.is-active { display:block; }
+.vapt-panel h3 { margin: 0 0 10px; font-size:16px; }
+.vapt-panel table { width:100%; border-collapse:collapse; font-size:13.5px; }
+.vapt-panel th, .vapt-panel td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--hairline); vertical-align:top; }
+.vapt-panel th { color:var(--faint); font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; }
+.vapt-panel code { font-family: var(--font-mono); font-size:12.5px; background: rgba(255,255,255,.04); padding:2px 6px; border-radius:6px; }
+.finding { border:1px solid var(--hairline); border-radius:10px; padding:12px 14px; margin-bottom:10px; background: rgba(255,255,255,.015); }
+.finding-head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
+.finding-head .fid { font-family: var(--font-mono); font-size:12px; color:var(--primary); }
+.finding-head .sev { font-size:11px; font-weight:700; letter-spacing:.05em; padding:3px 8px; border-radius:999px; border:1px solid currentColor; }
+.finding p { margin:6px 0; color:var(--muted); font-size:13.5px; line-height:1.55; }
+.finding .meta { font-size:12px; color:var(--faint); }
+.finding .fix { font-size:13px; color:var(--text); }
+.empty { color:var(--faint); font-size:13.5px; padding: 18px 0; text-align:center; }
+.vapt-export { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:14px 0 8px; font-size:13px; color:var(--muted); }
+.vapt-history { margin-top:28px; border-top:1px solid var(--hairline); padding-top:18px; }
+.vapt-history-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+.vapt-history-head h3 { margin:0; font-size:16px; }
+.history-item { display:flex; justify-content:space-between; gap:12px; border:1px solid var(--hairline); border-radius:10px; padding:10px 12px; margin-bottom:8px; font-size:13px; }
+.history-item .t { font-family: var(--font-mono); }
+.history-item .m { color:var(--muted); }
+.btn-sm { padding:7px 12px; font-size:13px; }
+
+/* ------------------------------------------------------------------ help */
+.help-wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+.help-wrap h1 { font-size: clamp(26px,3vw,38px); margin: 8px 0 10px; }
+.help-wrap h2 { font-size: 20px; margin: 32px 0 10px; }
+.help-wrap h3 { font-size: 16px; margin: 20px 0 8px; }
+.help-wrap p, .help-wrap li { color: var(--muted); line-height: 1.65; font-size: 15px; }
+.help-wrap ul, .help-wrap ol { padding-left: 22px; }
+.help-wrap code { font-family: var(--font-mono); font-size: 13px; background: rgba(255,255,255,.05); padding: 2px 6px; border-radius: 6px; }
+.help-wrap table { width:100%; border-collapse:collapse; margin: 12px 0; font-size:14px; }
+.help-wrap th, .help-wrap td { border:1px solid var(--hairline); padding:9px 10px; text-align:left; }
+.help-wrap th { color: var(--faint); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+.help-card { border:1px solid var(--hairline); border-radius:12px; padding:16px; margin:14px 0; background: var(--panel); }
+.help-legal { border-color: rgba(255,159,67,.4); background: rgba(255,159,67,.06); }

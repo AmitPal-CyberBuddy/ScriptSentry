@@ -114,6 +114,11 @@ class ReleaseMetadataTest(unittest.TestCase):
             "webui/home/index.html",
             "webui/tool/index.html",
             "webui/changelog/index.html",
+            # VAPT console + help/methodology pages (the tool's new default).
+            "webui/vapt/index.html",
+            "webui/vapt/app.js",
+            "webui/vapt/vapt.css",
+            "webui/help/index.html",
             "webui/assets/favicon.svg",
             "webui/assets/favicon-32.png",
             "webui/assets/apple-touch-icon.png",

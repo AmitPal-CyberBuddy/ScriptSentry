@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScriptSentry VAPT — Vulnerability Assessment &amp; Penetration Testing Console</title>
+  <meta name="description" content="Local-only VAPT toolkit: recon, web vulnerability scanning, fuzzing, and JavaScript analysis with a consolidated report. Run against a URL or IP — nothing leaves your machine." />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#060a13" />
+  <meta name="author" content="Amit Pal" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="index, follow" />
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" />
+  <link rel="manifest" href="../assets/site.webmanifest" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="ScriptSentry VAPT" />
+  <meta property="og:title" content="ScriptSentry VAPT — Watch every line. Detect every risk. Test every surface." />
+  <meta property="og:description" content="Local-only VAPT: recon, vuln scanning, fuzzing, JS analysis, consolidated report." />
+  <meta property="og:image" content="../assets/og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: data: http://127.0.0.1:* http://localhost:* https:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none';" />
+  <link rel="stylesheet" href="../styles.css" />
+  <link rel="stylesheet" href="vapt.css" />
+  <script src="../config.js"></script>
+</head>
+<body>
+  <canvas id="particles" aria-hidden="true"></canvas>
+  <div class="bg-glow bg-glow-1"></div>
+  <div class="bg-glow bg-glow-2"></div>
+  <div class="bg-glow bg-glow-3"></div>
+  <a class="skip-link" href="#console">Skip to Console</a>
+
+  <header class="site-header" id="site-header">
+    <div class="header-inner">
+      <a class="brand" href="../home/" aria-label="ScriptSentry home">
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" role="img" aria-hidden="true" focusable="false">
+            <defs><linearGradient id="ssMark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee" /><stop offset="1" stop-color="#a78bfa" /></linearGradient></defs>
+            <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="url(#ssMark)" opacity=".16" />
+            <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="none" stroke="url(#ssMark)" stroke-width="2.2" stroke-linejoin="round" />
+            <g fill="none" stroke="#eaf6ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 12.4 9.8 16l3.4 3.6" /><path d="M18.8 12.4 22.2 16l-3.4 3.6" /><path d="M17.3 11.2 14.7 20.8" /></g>
+          </svg>
+        </span>
+        <span class="brand-text"><span class="brand-name">ScriptSentry</span><span class="sub">VAPT Console</span></span>
+      </a>
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <a href="./" class="is-active">Console</a>
+        <a href="../help/">Help</a>
+        <a href="../tool/">JS Analyzer</a>
+        <a href="../home/">Overview</a>
+      </nav>
+      <div class="header-actions">
+        <button class="engine-pill" id="engine-status" type="button" title="Local engine status">
+          <span class="pulse-dot" id="engine-dot" aria-hidden="true"></span>
+          <span class="engine-text" id="engine-status-text">Checking engine…</span>
+        </button>
+      </div>
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open Navigation Menu"><span class="nav-toggle-bars" aria-hidden="true"></span></button>
+    </div>
+    <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+  </header>
+
+  <main class="wrap wrap--wide" id="main">
+    <!-- Hero -->
+    <section class="vapt-hero" id="top">
+      <div class="vapt-hero-copy">
+        <span class="eyebrow">Local-only · VAPT · Open source</span>
+        <h1>Vulnerability Assessment &amp; Penetration Testing</h1>
+        <p>Point it at a URL or IP. ScriptSentry runs <b>recon → vulnerability scanning → fuzzing → JS analysis</b> and delivers one consolidated report — executive summary, technical findings, and remediation. Everything runs on your machine.</p>
+        <div class="badges" aria-label="Capabilities">
+          <span class="badge">Recon &amp; ports</span>
+          <span class="badge">Web vuln checks</span>
+          <span class="badge">Directory &amp; param fuzzing</span>
+          <span class="badge">JS taint analysis</span>
+          <span class="badge">Consolidated report</span>
+        </div>
+        <div class="hero-cta">
+          <a class="btn ghost" href="../help/">How it works &amp; help</a>
+          <a class="btn ghost" href="../tool/">JS-only analyzer</a>
+        </div>
+      </div>
+      <aside class="hero-signal" aria-label="What a report looks like">
+        <div class="signal-head"><b>Report preview</b><span>example</span></div>
+        <div class="signal-risk"><span class="signal-verdict">HIGH</span><span class="signal-sub">risk 72 · example.com</span></div>
+        <div class="signal-bars" aria-hidden="true">
+          <span class="signal-bar"><span>critical</span><span class="track"><span class="fill" style="width:30%;background:var(--danger)"></span></span><span class="n">2</span></span>
+          <span class="signal-bar"><span>high</span><span class="track"><span class="fill" style="width:55%;background:var(--warning)"></span></span><span class="n">5</span></span>
+          <span class="signal-bar"><span>medium</span><span class="track"><span class="fill" style="width:40%;background:var(--primary)"></span></span><span class="n">8</span></span>
+        </div>
+        <ul class="signal-list">
+          <li><span class="fid">missing_csp</span> No Content-Security-Policy header</li>
+          <li><span class="fid">open_port</span> 8080/tcp — http-proxy</li>
+          <li><span class="fid">fuzz_hit</span> /admin/ → 200 (directory fuzz)</li>
+        </ul>
+        <div class="signal-foot"><span>4 phases · ~45s</span><span class="ok">nothing left your machine</span></div>
+      </aside>
+    </section>
+
+    <!-- Console -->
+    <section class="tool-section" id="console">
+      <div class="console vapt-console">
+        <div class="console-head">
+          <h2 class="console-title">New VAPT scan</h2>
+          <div class="vapt-legal" id="vapt-legal">
+            <label><input type="checkbox" id="auth-check" /> I have <b>written authorization</b> to test this target.</label>
+          </div>
+        </div>
+
+        <div class="vapt-form">
+          <div class="vapt-field vapt-field--target">
+            <label for="target-input">Target — URL or IP</label>
+            <div class="vapt-target-row">
+              <input id="target-input" type="text" placeholder="https://example.com  or  192.168.1.10  or  example.com" autocomplete="off" spellcheck="false" />
+              <button class="btn primary" id="start-scan" type="button" disabled>Start scan</button>
+              <button class="btn ghost" id="cancel-scan" type="button" hidden>Cancel</button>
+            </div>
+            <p class="vapt-hint">Only scan systems you own or have explicit permission to test. Private/reserved IPs are blocked unless the engine allows them.</p>
+          </div>
+
+          <div class="vapt-field vapt-field--token" id="token-field">
+            <label for="pairing-token">Engine pairing token <span class="vapt-hint" style="display:inline">— printed by <code>server.py</code> on startup</span></label>
+            <div class="vapt-target-row">
+              <input id="pairing-token" type="password" placeholder="Paste the pairing token once per browser session" autocomplete="off" spellcheck="false" />
+              <button class="btn ghost" id="save-token" type="button">Pair</button>
+            </div>
+            <p class="vapt-hint" id="token-hint">Stored in this tab's sessionStorage only. Never sent anywhere but 127.0.0.1.</p>
+          </div>
+
+          <div class="vapt-grid">
+            <div class="vapt-field">
+              <label>Scan type</label>
+              <div class="pill-group" id="scan-type" role="radiogroup" aria-label="Scan type">
+                <button class="pill is-active" data-type="full" role="radio" aria-checked="true">Full VAPT</button>
+                <button class="pill" data-type="recon" role="radio" aria-checked="false">Quick Recon</button>
+                <button class="pill" data-type="vuln" role="radio" aria-checked="false">Web Vuln Scan</button>
+                <button class="pill" data-type="fuzz" role="radio" aria-checked="false">Fuzz Only</button>
+                <button class="pill" data-type="js" role="radio" aria-checked="false">JS Only</button>
+              </div>
+              <p class="vapt-hint" id="scan-type-hint">Recon + vuln scan + fuzzing + JS analysis. Complete assessment.</p>
+            </div>
+            <div class="vapt-field">
+              <label for="profile-select">Profile</label>
+              <select id="profile-select">
+                <option value="fast">Fast — quick check</option>
+                <option value="balanced" selected>Balanced — recommended</option>
+                <option value="thorough">Thorough — deep scan</option>
+              </select>
+              <p class="vapt-hint">Controls ports, fuzz wordlist size, timeouts, and request caps.</p>
+            </div>
+            <div class="vapt-field">
+              <label>Modules</label>
+              <div class="check-group">
+                <label><input type="checkbox" id="mod-recon" checked /> Recon</label>
+                <label><input type="checkbox" id="mod-vuln" checked /> Vuln scan</label>
+                <label><input type="checkbox" id="mod-fuzz" checked /> Fuzzing</label>
+                <label><input type="checkbox" id="mod-js" checked /> JS analysis</label>
+              </div>
+              <p class="vapt-hint">Modules auto-adjust to scan type. Uncheck to skip a phase.</p>
+            </div>
+          </div>
+
+          <div class="vapt-progress" id="vapt-progress" hidden>
+            <div class="vapt-progress-head">
+              <span id="progress-label">Starting…</span>
+              <span id="progress-pct">0%</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+            <ol class="phase-steps" id="phase-steps">
+              <li data-phase="recon"><span>Recon</span></li>
+              <li data-phase="vuln"><span>Vuln scan</span></li>
+              <li data-phase="fuzz"><span>Fuzzing</span></li>
+              <li data-phase="js"><span>JS analysis</span></li>
+              <li data-phase="report"><span>Report</span></li>
+            </ol>
+            <p class="vapt-log" id="vapt-log" aria-live="polite"></p>
+          </div>
+
+          <div class="vapt-error" id="vapt-error" role="alert" hidden></div>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <section id="results" hidden>
+        <div class="vapt-summary" id="vapt-summary"></div>
+        <div class="tabs vapt-tabs" role="tablist" aria-label="Results">
+          <button class="tab is-active" data-tab="overview" role="tab">Overview</button>
+          <button class="tab" data-tab="recon" role="tab">Recon</button>
+          <button class="tab" data-tab="vuln" role="tab">Vulnerabilities</button>
+          <button class="tab" data-tab="fuzz" role="tab">Fuzzing</button>
+          <button class="tab" data-tab="js" role="tab">JS Analysis</button>
+          <button class="tab" data-tab="report" role="tab">Report</button>
+        </div>
+        <div class="vapt-panels">
+          <div class="vapt-panel is-active" data-panel="overview" id="panel-overview"></div>
+          <div class="vapt-panel" data-panel="recon" id="panel-recon"></div>
+          <div class="vapt-panel" data-panel="vuln" id="panel-vuln"></div>
+          <div class="vapt-panel" data-panel="fuzz" id="panel-fuzz"></div>
+          <div class="vapt-panel" data-panel="js" id="panel-js"></div>
+          <div class="vapt-panel" data-panel="report" id="panel-report"></div>
+        </div>
+        <div class="vapt-export">
+          <span>Export:</span>
+          <button class="btn ghost btn-sm" data-export="html" type="button">HTML report</button>
+          <button class="btn ghost btn-sm" data-export="txt" type="button">TXT</button>
+          <button class="btn ghost btn-sm" data-export="json" type="button">JSON</button>
+          <button class="btn ghost btn-sm" data-export="csv" type="button">CSV</button>
+        </div>
+      </section>
+
+      <!-- History -->
+      <section class="vapt-history" id="history-section">
+        <div class="vapt-history-head">
+          <h3>Scan history</h3>
+          <button class="btn ghost btn-sm" id="refresh-history" type="button">Refresh</button>
+        </div>
+        <div id="history-list"><p class="vapt-hint">No scans yet. Completed VAPT scans appear here.</p></div>
+      </section>
+    </section>
+
+    <footer class="site-footer">
+      <p>ScriptSentry VAPT runs <b>100% locally</b>. Only scan targets you own or have written authorization to test. Findings are triage signals — verify before acting.</p>
+      <p><a href="../help/">Help &amp; methodology</a> · <a href="../tool/">JS analyzer</a> · <a href="../home/">Overview</a></p>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -80,6 +80,14 @@ version = { attr = "core.version.__version__" }
 "share/scriptsentry/webui/tool" = [
     "webui/tool/index.html",
 ]
+"share/scriptsentry/webui/vapt" = [
+    "webui/vapt/index.html",
+    "webui/vapt/app.js",
+    "webui/vapt/vapt.css",
+]
+"share/scriptsentry/webui/help" = [
+    "webui/help/index.html",
+]
 "share/scriptsentry/webui/changelog" = [
     "webui/changelog/index.html",
 ]

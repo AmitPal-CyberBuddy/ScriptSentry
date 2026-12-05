@@ -14,6 +14,43 @@ All notable changes to ScriptSentry are listed here, newest first.
 The 2.2.0 accuracy & triage work below is in development and not a published
 release yet.
 
+### VAPT console: recon, web vulnerabilities, fuzzing, one report
+
+ScriptSentry grew a second console next to the JS analyzer. The same local
+engine now runs a four-phase assessment against one authorized target:
+
+- **Phase 1 — recon** (`core/recon.py`): DNS resolution and reverse lookup,
+  HTTP + technology fingerprinting, TLS certificate/protocol inspection, and a
+  bounded TCP port scan (10/20/50 ports by profile).
+- **Phase 2 — web vulnerability checks** (`core/vuln_scanner.py`): security
+  headers, cookie flags, permissive CORS, clickjacking, open redirects,
+  reflected XSS, error-based SQL injection signatures, exposed sensitive files,
+  and dangerous HTTP methods. Every finding carries a CWE and OWASP mapping.
+- **Phase 3 — fuzzing** (`core/fuzzer.py`): directory bruteforce, parameter
+  discovery, and robots.txt/sitemap content discovery, capped per profile
+  (200/500/1000 requests) and cancellable at every step.
+- **Phase 4 — consolidated report** (`core/vapt_report.py`): deduplicated
+  findings, an explainable 0-100 risk score with a per-severity breakdown, an
+  executive summary, and HTML/TXT/JSON/CSV exports (CSV neutralises
+  spreadsheet-formula injection; HTML escapes all finding text).
+- **JS phase reuses the existing engine**: `full` scans append the ScriptSentry
+  script analysis, so secrets, taint flows, and attack-surface findings land in
+  the same report — no fork of the analyzer.
+- **Safety is structural, not a checkbox in docs**: completed scans require an
+  authorization checkbox in the UI, private/reserved targets stay blocked by
+  `core/url_policy.py` (opt in per run with `--no-private-block` or
+  `SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1`), every request is rate-limited and
+  cancellable, and nothing is ever exploited.
+- **CLI parity**: `python3 main.py --vapt https://example.com --scan-type
+  recon --profile fast --format html` runs the same pipeline headlessly and
+  honours `--fail-on` for CI gating.
+- **Gated like the rest of the project**: `tests/test_vapt.py` exercises the
+  orchestrator, cancellation, report contract, all four exports, and the HTTP
+  contract (auth, validation, polling, export); `tests/test_vapt_ui.py` checks
+  links, CSP-safe markup, the authorization gate, the JS↔server endpoint
+  contract, and renders a captured payload through the real console code with
+  Node when it is available.
+
 ### UI/UX review pass: contrast, focus, touch targets -- and gates that keep them
 
 A checklist-driven pass over every shipped page (console, landing, rule

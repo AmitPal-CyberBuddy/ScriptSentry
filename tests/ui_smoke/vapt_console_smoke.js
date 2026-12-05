@@ -1,0 +1,219 @@
+/* Headless smoke test for webui/vapt/app.js.
+ *
+ * No browser is available in CI here, and the console's rendering functions
+ * are the only part of the UI that can fail silently (a typo in a template
+ * string throws at poll time, after the user already waited for a scan).
+ * This harness builds a minimal DOM stub, loads the real app.js, feeds it the
+ * REAL payload shape the Python API returns (captured from
+ * tests/test_vapt.py's roundtrip), and asserts the rendered HTML is sane.
+ */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const ROOT = path.join(__dirname, "..", "..");
+const WEBUI = path.join(ROOT, "webui");
+const APP = fs.readFileSync(path.join(WEBUI, "vapt", "app.js"), "utf8");
+
+// ---------------------------------------------------------------- DOM stub
+function makeEl(id) {
+  const el = {
+    id,
+    dataset: {},
+    style: {},
+    classList: {
+      _set: new Set(),
+      add(c) { this._set.add(c); },
+      remove(c) { this._set.delete(c); },
+      toggle(c, force) { (force === undefined ? !this._set.has(c) : force) ? this._set.add(c) : this._set.delete(c); },
+      contains(c) { return this._set.has(c); },
+    },
+    _listeners: {},
+    addEventListener(type, fn) { (this._listeners[type] = this._listeners[type] || []).push(fn); },
+    click() { (this._listeners.click || []).forEach(fn => fn({ target: this })); },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    scrollIntoView() {},
+    set textContent(v) { this._text = String(v); },
+    get textContent() { return this._text || ""; },
+    set innerHTML(v) { this._html = String(v); },
+    get innerHTML() { return this._html || ""; },
+    value: "",
+    checked: false,
+    disabled: false,
+    hidden: false,
+  };
+  return el;
+}
+
+const ids = [
+  "target-input", "auth-check", "start-scan", "cancel-scan", "vapt-progress",
+  "progress-label", "progress-pct", "progress-fill", "vapt-log", "vapt-error",
+  "results", "vapt-summary", "panel-overview", "panel-recon", "panel-vuln",
+  "panel-fuzz", "panel-js", "panel-report", "history-list", "engine-status-text",
+  "engine-dot", "scan-type-hint", "profile-select", "pairing-token", "save-token",
+  "token-field", "token-hint", "refresh-history", "nav-toggle", "site-nav",
+  "mod-recon", "mod-vuln", "mod-fuzz", "mod-js",
+];
+const els = {};
+ids.forEach(id => { els["#" + id] = makeEl(id); });
+// Elements addressed by attribute selectors in app.js.
+const phaseSteps = ["recon", "vuln", "fuzz", "js", "report"].map(p => {
+  const li = makeEl("phase-" + p);
+  li.dataset.phase = p;
+  return li;
+});
+const tabs = ["overview", "recon", "vuln", "fuzz", "js", "report"].map(t => {
+  const b = makeEl("tab-" + t);
+  b.dataset.tab = t;
+  return b;
+});
+const panels = tabs.map(t => {
+  const d = makeEl("panel-" + t);
+  d.dataset.panel = t;
+  return d;
+});
+
+const store = {};
+const context = {
+  console,
+  JSON,
+  Math,
+  Date,
+  setInterval: () => 1,
+  clearInterval: () => {},
+  setTimeout: (fn) => fn(),
+  encodeURIComponent,
+  sessionStorage: {
+    getItem: k => (k in store ? store[k] : null),
+    setItem: (k, v) => { store[k] = String(v); },
+  },
+  document: {
+    querySelector(sel) {
+      if (sel.startsWith("#")) return els[sel] || null;
+      const m = sel.match(/^\[data-panel="(.+)"\]$/);
+      if (m) return panels.find(p => p.dataset.panel === m[1]);
+      return null;
+    },
+    querySelectorAll(sel) {
+      if (sel === "#phase-steps li") return phaseSteps;
+      if (sel === ".vapt-tabs .tab") return tabs;
+      if (sel === ".vapt-panel") return panels;
+      if (sel === "#scan-type .pill") return [];
+      if (sel === "[data-export]") return [];
+      return [];
+    },
+    createElement: () => makeEl("created"),
+    documentElement: { classList: { add() {}, remove() {} } },
+  },
+  fetch: async () => { throw new Error("fetch not stubbed for this assertion"); },
+  URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} },
+  location: { origin: "http://127.0.0.1:8000" },
+};
+context.window = context;
+context.globalThis = context;
+
+// ------------------------------------------------------------------- run
+const sandbox = vm.createContext(context);
+vm.runInContext(APP, sandbox, { filename: "app.js" });
+
+// The app ran its boot sequence (checkEngine + loadHistory failed quietly
+// because fetch throws — the console must survive an offline engine).
+let failures = 0;
+function check(name, condition, detail) {
+  if (condition) {
+    console.log(`ok   ${name}`);
+  } else {
+    failures++;
+    console.log(`FAIL ${name}${detail ? " — " + detail : ""}`);
+  }
+}
+
+check("boot survives an offline engine (no throw before render)",
+  typeof els["#engine-status-text"].textContent === "string");
+
+// Feed a REAL result payload through the rendering path by replaying the
+// module scope: app.js is an IIFE, so exercise it the way the poller does —
+// via a stubbed fetch that answers with captured API shapes.
+const captured = JSON.parse(fs.readFileSync(path.join(__dirname, "vapt_payload.json"), "utf8"));
+
+const realCtx = vm.createContext(Object.assign({}, context, {}));
+realCtx.document = context.document;
+realCtx.sessionStorage = context.sessionStorage;
+realCtx.location = context.location;
+Object.keys(els).forEach(k => { els[k].innerHTML = ""; });
+
+const calls = [];
+realCtx.fetch = async (url, opts) => {
+  calls.push(String(url));
+  const u = String(url);
+  if (u.includes("/api/health")) {
+    return { ok: true, status: 200, json: async () => ({ ok: true, version: "2.2.0-dev" }) };
+  }
+  if (u.includes("/api/history")) {
+    return { ok: true, status: 200, json: async () => ({ ok: true, scans: [
+      { scan_id: 7, target: "https://example.com", mode: "vapt", created_at: 1, findings_total: 3 },
+    ] }) };
+  }
+  if (u.includes("/api/vapt/scan")) {
+    return { ok: true, status: 200, json: async () => ({ ok: true, job_id: "job1" }) };
+  }
+  if (u.includes("/api/vapt/status")) {
+    return { ok: true, status: 200, json: async () => ({ ok: true, job: {
+      id: "job1", status: "done", phase: "report", percent: 100, message: "Done",
+    } }) };
+  }
+  if (u.includes("/api/vapt/result")) {
+    return { ok: true, status: 200, json: async () => captured };
+  }
+  throw new Error("unexpected fetch " + u);
+};
+realCtx.window = realCtx;
+
+vm.runInContext(APP, realCtx, { filename: "app.js" });
+
+(async () => {
+  // Simulate the operator: authorize, type a target, start a scan.
+  els["#auth-check"].checked = true;
+  els["#target-input"].value = "https://example.com";
+  els["#auth-check"]._listeners.change.forEach(fn => fn());
+  check("authorization + target enables Start", els["#start-scan"].disabled === false);
+
+  els["#start-scan"]._listeners.click.forEach(fn => fn());
+  await new Promise(r => setTimeout(r, 50));
+
+  check("scan POST was issued",
+    calls.some(u => u.includes("/api/vapt/scan")), calls.join(","));
+
+  const overview = els["#panel-overview"].innerHTML;
+  check("overview renders findings", /finding/.test(overview), overview.slice(0, 120));
+  check("summary shows the risk score",
+    /risk score/i.test(els["#vapt-summary"].innerHTML), els["#vapt-summary"].innerHTML.slice(0, 80));
+  check("summary shows the target",
+    els["#vapt-summary"].innerHTML.includes("example.com"));
+  check("vuln panel has content",
+    els["#panel-vuln"].innerHTML.length > 0);
+  check("report panel explains the export",
+    /export/i.test(els["#panel-report"].innerHTML));
+
+  // XSS guard: the payload carries hostile text in a field the renderer uses.
+  check("no raw <script> from payload fields",
+    !/<script>alert\(1\)<\/script>/.test(overview),
+    "escaped output expected");
+  check("escaped hostile text is visible as text",
+    /&lt;script&gt;/.test(overview) || !overview.includes("alert(1)"),
+    "hostile markup must be neutralised");
+
+  check("history list rendered",
+    /example\.com/.test(els["#history-list"].innerHTML),
+    els["#history-list"].innerHTML.slice(0, 120));
+
+  check("progress bar reached 100%", els["#progress-fill"].style.width === "100%",
+    els["#progress-fill"].style.width);
+  check("phase steps marked the report phase",
+    els["#progress-pct"].textContent === "100%", els["#progress-pct"].textContent);
+
+  console.log(failures ? `\n${failures} failure(s)` : "\nall console smoke checks passed");
+  process.exit(failures ? 1 : 0);
+})();

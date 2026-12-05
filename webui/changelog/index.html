@@ -76,6 +76,7 @@
 
       <div class="nav-current" id="nav-current" aria-hidden="true"></div>
       <nav class="site-nav" id="site-nav" aria-label="Main">
+        <a href="../vapt/">VAPT Console</a>
         <a href="../home/#features">What It Finds</a>
         <a href="../home/#how">How It Works</a>
         <a href="../home/#trust">Trust</a>
@@ -108,6 +109,18 @@
       <section class="release" id="unreleased-2-2-0-dev">
         <h2>[Unreleased] — 2.2.0-dev</h2>
         <p>The 2.2.0 accuracy &amp; triage work below is in development and not a published release yet.</p>
+        <h3 id="vapt-console-recon-web-vulnerabilities-fuzzing-one-report">VAPT console: recon, web vulnerabilities, fuzzing, one report</h3>
+        <p>ScriptSentry grew a second console next to the JS analyzer. The same local engine now runs a four-phase assessment against one authorized target:</p>
+        <ul>
+          <li><strong>Phase 1 — recon</strong> (<code>core/recon.py</code>): DNS resolution and reverse lookup, HTTP + technology fingerprinting, TLS certificate/protocol inspection, and a bounded TCP port scan (10/20/50 ports by profile).</li>
+          <li><strong>Phase 2 — web vulnerability checks</strong> (<code>core/vuln_scanner.py</code>): security headers, cookie flags, permissive CORS, clickjacking, open redirects, reflected XSS, error-based SQL injection signatures, exposed sensitive files, and dangerous HTTP methods. Every finding carries a CWE and OWASP mapping.</li>
+          <li><strong>Phase 3 — fuzzing</strong> (<code>core/fuzzer.py</code>): directory bruteforce, parameter discovery, and robots.txt/sitemap content discovery, capped per profile (200/500/1000 requests) and cancellable at every step.</li>
+          <li><strong>Phase 4 — consolidated report</strong> (<code>core/vapt_report.py</code>): deduplicated findings, an explainable 0-100 risk score with a per-severity breakdown, an executive summary, and HTML/TXT/JSON/CSV exports (CSV neutralises spreadsheet-formula injection; HTML escapes all finding text).</li>
+          <li><strong>JS phase reuses the existing engine</strong>: <code>full</code> scans append the ScriptSentry script analysis, so secrets, taint flows, and attack-surface findings land in the same report — no fork of the analyzer.</li>
+          <li><strong>Safety is structural, not a checkbox in docs</strong>: completed scans require an authorization checkbox in the UI, private/reserved targets stay blocked by <code>core/url_policy.py</code> (opt in per run with <code>--no-private-block</code> or <code>SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1</code>), every request is rate-limited and cancellable, and nothing is ever exploited.</li>
+          <li><strong>CLI parity</strong>: <code>python3 main.py --vapt https://example.com --scan-type recon --profile fast --format html</code> runs the same pipeline headlessly and honours <code>--fail-on</code> for CI gating.</li>
+          <li><strong>Gated like the rest of the project</strong>: <code>tests/test_vapt.py</code> exercises the orchestrator, cancellation, report contract, all four exports, and the HTTP contract (auth, validation, polling, export); <code>tests/test_vapt_ui.py</code> checks links, CSP-safe markup, the authorization gate, the JS↔server endpoint contract, and renders a captured payload through the real console code with Node when it is available.</li>
+        </ul>
         <h3 id="ui-ux-review-pass-contrast-focus-touch-targets-and-gates-that-keep-them">UI/UX review pass: contrast, focus, touch targets -- and gates that keep them</h3>
         <p>A checklist-driven pass over every shipped page (console, landing, rule reference, changelog), with each check turned into a regression test so the qualities cannot quietly drift:</p>
         <ul>

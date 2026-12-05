@@ -398,6 +398,16 @@ def build_parser():
         epilog="Targets may be public http(s) URLs or local .js files/directories. "
                "Examples: main.py https://example.com | main.py ./dist bundle.js --fail-on high")
     parser.add_argument("--serve", action="store_true", help="Launch the visual web dashboard")
+    parser.add_argument("--vapt", action="store_true",
+                        help="Run a VAPT assessment (recon + web vulns + fuzzing + JS) "
+                             "against a URL and write a consolidated report. Combine with "
+                             "--scan-type, --profile and --format.")
+    parser.add_argument("--scan-type", default="full",
+                        choices=["full", "recon", "vuln", "fuzz", "js"],
+                        help="VAPT scan type (default: full). 'js' is the JS-only engine.")
+    parser.add_argument("--no-private-block", action="store_true",
+                        help="With --vapt, allow private/reserved targets for this run "
+                             "(lab use only; equivalent to SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1)")
     parser.add_argument("--host", default=os.environ.get("SCRIPTSENTRY_HOST", "127.0.0.1"),
                         help="Dashboard bind address (loopback by default)")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
@@ -471,6 +481,13 @@ def main(argv=None):
             srv.server_close()
         return 0
 
+    if args.vapt:
+        if not args.targets:
+            parser.error("--vapt needs exactly one target URL or IP")
+        if len(args.targets) > 1:
+            parser.error("--vapt scans one target per run; pass a single URL or IP")
+        return _run_vapt_cli(args)
+
     if not args.targets:
         parser.error("provide at least one target (URL or local path) or use --serve")
     run_kwargs = dict(
@@ -538,6 +555,77 @@ def main(argv=None):
     if message:
         print(message + (" since the baseline" if args.baseline else ""), file=sys.stderr)
     return code or 0
+
+
+def _run_vapt_cli(args):
+    """``--vapt``: one synchronous assessment, console progress, files written.
+
+    Exit codes mirror the analyzer CLI: 0 clean, 1 gate failure, 2 bad input.
+    """
+    from core.vapt_report import render_csv, render_html, render_json, render_txt
+    from core.vapt_service import run_vapt
+    from core.version import __version__
+
+    if args.no_private_block:
+        os.environ["SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS"] = "1"
+
+    target = args.targets[0]
+    phase_seen = set()
+
+    def progress(phase, label, percent=None):
+        if phase not in phase_seen:
+            phase_seen.add(phase)
+            print(f"\n[{phase}]", end=" ", flush=True)
+        print(".", end="", flush=True)
+
+    try:
+        report = run_vapt(target, scan_type=args.scan_type, profile=args.profile,
+                          progress=progress)
+    except ValueError as exc:
+        print(f"\n[!] {exc}", file=sys.stderr)
+        return 2
+    except RuntimeError as exc:
+        print(f"\n[!] {exc}", file=sys.stderr)
+        return 2
+    print()
+
+    print(f"[+] {report['target']} — risk {report['risk_score']}/100 ({report['verdict']})")
+    counts = report["counts"]
+    print(f"    {counts.get('critical', 0)} critical · {counts.get('high', 0)} high · "
+          f"{counts.get('medium', 0)} medium · {counts.get('low', 0)} low · "
+          f"{counts.get('info', 0)} info")
+    for finding in report["findings"][:10]:
+        print(f"    [{finding['severity']:<8}] {finding['id']} — {finding['title']}")
+    if len(report["findings"]) > 10:
+        print(f"    … {len(report['findings']) - 10} more finding(s) in the report")
+
+    renderers = {"html": (render_html, "html"), "txt": (render_txt, "txt"),
+                 "json": (render_json, "json"), "csv": (render_csv, "csv")}
+    # `--format` defaults to "all" for the analyzer CLI; keep that meaning here
+    # but note the engine's own "html/txt/json/csv" are the only VAPT exports.
+    wanted = [f for f in args.format if f in renderers]
+    if "all" in args.format or not wanted:
+        wanted = list(renderers)
+    output_dir = args.output
+    os.makedirs(output_dir, exist_ok=True)
+    written = []
+    for fmt in wanted:
+        renderer, ext = renderers[fmt]
+        path = os.path.join(output_dir, f"vapt-report.{ext}")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(renderer(report))
+        written.append(path)
+    print(f"[+] Report(s) — engine {__version__}: " + ", ".join(written))
+
+    # Reuse the existing gate: severity at/above --fail-on exits 1.
+    if args.fail_on != "none":
+        code, message = gate_failure(
+            {f"__vapt__{i}": {"findings": [f]} for i, f in enumerate(report["findings"])},
+            None, args.fail_on)
+        if message:
+            print(message, file=sys.stderr)
+        return code or 0
+    return 0
 
 
 if __name__ == "__main__":

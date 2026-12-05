@@ -67,7 +67,7 @@ class AnalysisRoutesMixin:
         return build_dashboard_payload(results, metadata=meta, triage=decisions)
 
     def _handle_health(self):
-        self._send_json({
+        payload = {
             "ok": True,
             "engine": ENGINE_NAME,
             "version": _engine_version(),
@@ -81,7 +81,16 @@ class AnalysisRoutesMixin:
                 "playwright": playwright_available(),
             },
             "ast_parser": parser_status(),
-        })
+        }
+        # Demo engines only (an operator opted in with SCRIPTSENTRY_DEMO=1):
+        # advertise the pairing token so the browser console can pair itself.
+        # The default is unchanged -- a normal engine never publishes its
+        # token over an unauthenticated endpoint.
+        if os.environ.get("SCRIPTSENTRY_DEMO", "").strip().lower() in ("1", "true", "yes", "on"):
+            from api.settings import API_TOKEN
+            payload["demo_token"] = API_TOKEN
+            payload["demo"] = True
+        self._send_json(payload)
 
     def _handle_api_get(self, parsed):
         """Serve every GET-able API route; True when the request was handled."""

@@ -1,0 +1,149 @@
+{
+  "ok": true,
+  "ready": true,
+  "target": "https://example.com",
+  "job": {
+    "id": "job1",
+    "status": "done",
+    "phase": "report",
+    "percent": 100,
+    "message": "Done"
+  },
+  "payload": {
+    "target": "https://example.com",
+    "vapt": {
+      "target": "https://example.com",
+      "scan_type": "full",
+      "profile": "balanced",
+      "generated_at": "2026-12-05T10:00:00+00:00",
+      "risk_score": 72,
+      "verdict": "HIGH",
+      "risk": {
+        "score": 72,
+        "verdict": "HIGH",
+        "breakdown": [
+          "HIGH \u00d7 3 \u2192 +30"
+        ]
+      },
+      "counts": {
+        "CRITICAL": 0,
+        "HIGH": 3,
+        "MEDIUM": 2,
+        "LOW": 1,
+        "INFO": 0,
+        "critical": 0,
+        "high": 3,
+        "medium": 2,
+        "low": 1,
+        "info": 0
+      },
+      "executive_summary": "Assessment of https://example.com completed with HIGH risk (72/100).",
+      "findings": [
+        {
+          "id": "missing_csp",
+          "title": "No Content-Security-Policy header",
+          "severity": "HIGH",
+          "confidence": "high",
+          "evidence": "header absent",
+          "remediation": "Add a CSP.",
+          "cwe": "CWE-693",
+          "owasp": "A05:2021",
+          "phase": "vuln"
+        },
+        {
+          "id": "cors_wildcard",
+          "title": "CORS allows any origin",
+          "severity": "HIGH",
+          "confidence": "high",
+          "evidence": "Access-Control-Allow-Origin: *",
+          "remediation": "Allowlist origins.",
+          "cwe": "CWE-942",
+          "owasp": "A05:2021",
+          "phase": "vuln"
+        },
+        {
+          "id": "open_port",
+          "title": "Open port 8080/tcp (http-proxy)",
+          "severity": "HIGH",
+          "confidence": "high",
+          "evidence": "8080/tcp open",
+          "remediation": "Close unused ports.",
+          "cwe": "CWE-200",
+          "owasp": "A05:2021",
+          "phase": "recon"
+        },
+        {
+          "id": "server_disclosure",
+          "title": "<script>alert(1)</script> Server banner",
+          "severity": "MEDIUM",
+          "confidence": "high",
+          "evidence": "nginx/1.2",
+          "remediation": "Strip the banner.",
+          "cwe": "CWE-200",
+          "owasp": "",
+          "phase": "recon"
+        },
+        {
+          "id": "dir_listing",
+          "title": "Directory listing at /backup/",
+          "severity": "MEDIUM",
+          "confidence": "medium",
+          "evidence": "/backup/ -> 200",
+          "remediation": "Disable listings.",
+          "cwe": "CWE-548",
+          "owasp": "A05:2021",
+          "phase": "fuzz"
+        },
+        {
+          "id": "innerHTML_sink",
+          "title": "Untrusted data reaches innerHTML",
+          "severity": "LOW",
+          "confidence": "medium",
+          "evidence": "app.js:120",
+          "remediation": "Use textContent.",
+          "cwe": "CWE-79",
+          "owasp": "A03:2021",
+          "phase": "js"
+        }
+      ],
+      "recon": {
+        "host": "example.com",
+        "dns": {
+          "ips": [
+            "93.184.216.34"
+          ]
+        },
+        "ports": {
+          "open": [
+            {
+              "port": 8080,
+              "service": "http-proxy"
+            }
+          ]
+        }
+      },
+      "vuln": {
+        "checks": {
+          "headers": {},
+          "cors": {}
+        }
+      },
+      "fuzz": {
+        "directories": [
+          {
+            "url": "/backup/",
+            "status": 200
+          }
+        ],
+        "params": [],
+        "endpoints": []
+      },
+      "modules": [
+        "recon",
+        "vuln",
+        "fuzz",
+        "js"
+      ]
+    }
+  }
+}

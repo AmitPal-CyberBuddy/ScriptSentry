@@ -1,0 +1,151 @@
+# VAPT methodology
+
+ScriptSentry's VAPT mode is a **local, non-destructive assessment toolkit**. This
+document explains what each phase does, what the output means, and what the tool
+deliberately refuses to do. It is the written half of the deliverable a VAPT
+engagement expects; the console and the reports are the other half.
+
+> ⚖️ **Authorized testing only.** Only test systems you own or have explicit
+> written permission to test. The tool records an authorization acknowledgement
+> in the UI, but the responsibility is yours. Unauthorized scanning can violate
+> computer-misuse law in most jurisdictions and the target's terms of service.
+
+## 1. Engagement flow
+
+1. **Scope** the target(s), the window, and the exclusions in writing.
+2. **Baseline** the current state: run a `recon` scan and save the report.
+3. **Assess**: run `full` (or `vuln` / `fuzz` as the engagement requires).
+4. **Triage**: open each finding, read the evidence, decide
+   Confirmed / False positive / Informational. Never report an unverified guess.
+5. **Re-test** after remediation and diff against the baseline.
+6. **Report** with the executive summary for the client and the technical
+   findings for the engineers.
+
+## 2. Phases
+
+### Phase 1 — Reconnaissance (`core/recon.py`)
+
+| Check | What it establishes | Typical finding ids |
+|---|---|---|
+| DNS resolution + reverse lookup | Which addresses the name actually resolves to | `dns_failure`, `private_ip_exposed` |
+| HTTP fingerprint | Status, final URL after redirects, response headers | `http_unreachable`, `server_disclosure`, `powered_by_disclosure` |
+| Technology markers | Server/framework hints in headers and body | (recorded in `recon.http.tech`) |
+| TLS inspection | Certificate subject/issuer/expiry, negotiated protocol, cipher | `tls_failure`, `cert_expiring`, `weak_tls` |
+| Bounded port scan | Open TCP services from a fixed list (10/20/50 by profile) | `open_port` |
+
+The port scan is a **connect scan over a short, fixed list** — it is not a full
+65 535-port sweep, and it is intentionally slow enough (per-connection timeout,
+cancellable loop) not to look like a flood.
+
+### Phase 2 — Web vulnerability checks (`core/vuln_scanner.py`)
+
+| Check | Method | Finding ids |
+|---|---|---|
+| Security headers | Read the response headers | `missing_csp`, `missing_hsts`, `clickjacking`, `missing_x_content_type_options`, `missing_referrer_policy`, `missing_permissions_policy` |
+| Cookie flags | Inspect `Set-Cookie` | `cookie_secure`, `cookie_httponly`, `cookie_samesite` |
+| CORS | Send `Origin` probes, compare `Access-Control-Allow-*` | `cors_wildcard`, `cors_reflected`, `cors_null_origin` |
+| Open redirect | Canary host in common redirect parameters, follow `Location` | `open_redirect` |
+| Reflected XSS | Unique canary in query parameters, check for unencoded reflection | `reflected_xss` |
+| Error-based SQLi | Quote/parenthesis probes, match database error signatures | `sqli_error` |
+| Exposed files | Request known config paths, **require a content signature** | `sensitive_file` |
+| HTTP methods | `TRACE` / `PUT` / `DELETE` | `http_method` |
+
+**Only reflection or signature evidence produces a finding.** A parameter that
+merely exists is recorded as attack surface, not as a vulnerability. A 200
+response is never enough on its own: catch-all SPAs answer 200 for every path, so
+file probes must match content that the real file always contains (and rejected
+probes are listed under `soft_404_rejected` in the report detail).
+
+### Phase 3 — Content discovery (`core/fuzzer.py`)
+
+- **Directory fuzzing** against a bounded wordlist, with a two-probe soft-404
+  baseline. A response is a hit only if it differs meaningfully from the
+  catch-all page (normalised comparison, strict for short pages).
+- **Parameter discovery**: common parameter names, compared against a baseline
+  response, to map input surface.
+- **robots.txt / sitemap.xml**: parsed for *discovery*, never reported as an
+  exposure — these files are meant to be public.
+
+Caps by profile: 200 / 500 / 1000 requests, with a fixed inter-request delay and
+a cancel check before every request.
+
+### Phase 4 — Consolidated report (`core/vapt_report.py`)
+
+- **Deduplication** keyed on id + title + evidence, keeping the higher severity.
+- **Risk score (0–100)** is a transparent sum with diminishing returns per
+  severity (first critical 25, additional criticals 12, …), capped at 100, with
+  a per-severity breakdown printed in every report. It is a *triage aid*, not a
+  CVSS vector — CVSS needs environmental and impact data this tool does not
+  collect, and inventing one would be dishonest.
+- **Executive summary**: target, verdict, counts, top three risks, and the
+  standing caveat that findings are triage signals.
+- **Exports**: HTML (self-contained), TXT, JSON, CSV. The CSV neutralises
+  spreadsheet-formula injection; the HTML escapes every finding field.
+- **History**: each completed scan is written to the shared SQLite store with
+  `mode=vapt`, so it appears in the dashboard's history and diffing views.
+
+## 3. Severity and confidence
+
+| Severity | Meaning |
+|---|---|
+| Critical | Direct, low-effort path to compromise if confirmed |
+| High | Serious weakness with a plausible exploitation path |
+| Medium | Weakens the security posture or needs chaining |
+| Low | Hardening gap or information exposure |
+| Info | Observation, inventory, or context — not a weakness |
+
+**Confidence** is separate: how certain the *evidence* is. High-confidence
+evidence can still be a non-issue in context; low-confidence evidence is a lead,
+not a finding. Verify before you report.
+
+## 4. What the tool does not do
+
+- No exploitation, no payload delivery beyond non-destructive probes.
+- No credential brute force, no password spraying, no session hijacking.
+- No denial-of-service, no high-rate flooding; every loop is bounded and paced.
+- No data exfiltration or exfil payloads.
+- No authenticated crawling or business-logic testing — those need a human with
+  the engagement's credentials and context.
+- No cloud calls: the engine listens on loopback by default and the UI talks to
+  the local engine only.
+
+## 5. Safety controls in the code
+
+| Control | Location |
+|---|---|
+| Authorization acknowledgement required before a scan | `webui/vapt/index.html` (`#auth-check`) |
+| Private/reserved targets blocked by default (SSRF) | `core/url_policy.py`, all HTTP helpers |
+| Explicit opt-in for lab targets | `--no-private-block`, `SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1` |
+| Per-scan request caps | `config.py` profiles, `core/fuzzer.py` |
+| Cancellation | `core/jobs.py` cancel event checked between and inside phases |
+| Pairing token + origin trust | `api/auth.py` |
+| Local-only default bind | `server.py` (`127.0.0.1`) |
+
+## 6. Reading a report
+
+1. Start with the **executive summary** — verdict, counts, top risks.
+2. For each finding: **id → evidence → why it matters → fix**.
+3. Sort by severity, then by confidence; a High/Medium-confidence item is a
+   conversation, not a confirmed vulnerability.
+4. Check the **risk breakdown** to see what drove the score; a single Critical
+   dominates by design.
+5. Keep the exported report with the engagement record; re-run after fixes and
+   compare against it.
+
+## 7. Using this as portfolio evidence
+
+The tool is structured so each claim on a CV can be pointed at code:
+
+- *Reconnaissance and enumeration* → `core/recon.py` (DNS, TLS, ports).
+- *Web application security testing* → `core/vuln_scanner.py` with CWE/OWASP per
+  finding.
+- *Bounded fuzzing / content discovery* → `core/fuzzer.py` and the profile caps.
+- *Reporting and risk communication* → `core/vapt_report.py` (executive summary,
+  explainable score, four export formats).
+- *Secure engineering* → `core/url_policy.py`, pairing token, origin trust,
+  CSP-safe UI, CSV/HTML output encoding, and the tests that pin each of them.
+- *Test discipline* → `tests/test_vapt.py`, `tests/test_vapt_ui.py`,
+  `tests/ui_smoke/` (a DOM harness that renders a captured payload through the
+  real console code).
+
+See the "Portfolio framing" section of the README for the matching résumé lines.

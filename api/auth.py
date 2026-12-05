@@ -22,6 +22,35 @@ TRUSTED_LOOPBACK_HTTP = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}
 TRUSTED_LOOPBACK_HTTPS = {"127.0.0.1", "::1"}
 
 
+def _bound_host():
+    """Hostname the engine was told to bind to (SCRIPTSENTRY_HOST), if any."""
+    return os.environ.get("SCRIPTSENTRY_HOST", "").split(":")[0].strip().lower()
+
+
+#: Bind markers, not real hostnames: binding to them means "any interface",
+#: so the origin cannot be matched against a name. A non-loopback bind that
+#: is not one of these (a concrete LAN/DNS name) *is* matched exactly.
+_WILDCARD_BIND = {"", "0.0.0.0", "::"}
+
+
+def bound_origin_allowed(origin):
+    """Trust the origin of the interface the engine was explicitly bound to.
+
+    ``make_server(host=...)`` records the operator's choice in
+    ``SCRIPTSENTRY_HOST``. Loopback keeps the old exact rules; a concrete
+    non-loopback host additionally trusts that exact origin, which is what
+    makes a container or preview URL work without a manual allowlist entry.
+    """
+    host = _bound_host()
+    if host in _WILDCARD_BIND or host in TRUSTED_LOOPBACK_HTTP:
+        return False
+    try:
+        parsed = urlparse(origin)
+    except Exception:
+        return False
+    return (parsed.hostname or "").lower().rstrip(".") == host
+
+
 def is_allowed_origin(origin):
     """Check an exact browser origin; never use a prefix allowlist."""
     if not origin:
@@ -39,6 +68,12 @@ def is_allowed_origin(origin):
     if scheme == "https" and host in TRUSTED_LOOPBACK_HTTPS:
         return True
     if scheme == "https" and host.endswith(".github.io") and host != "github.io":
+        return True
+    # When the engine is deliberately bound to a concrete non-loopback host
+    # (a container, tunnel, or preview), the page it serves must be able to
+    # call it. Binding is an explicit operator decision (--host / make_server);
+    # the loopback default is unchanged.
+    if bound_origin_allowed(origin):
         return True
     configured = {
         value.strip().lower().rstrip("/")
