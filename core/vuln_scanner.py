@@ -14,7 +14,7 @@ try:
 except ImportError:
     requests = None
 
-from core.url_policy import validate_public_url
+from core.url_policy import fetch_flagged, validate_public_url
 
 # Scanners deliberately talk to broken/self-signed endpoints: that is the
 # finding. urllib3 warns on every such request, which buried the engine's own
@@ -41,10 +41,44 @@ def _f(fid, title, severity, confidence, evidence, remediation, cwe="", owasp=""
             "phase": "vuln"}
 
 
-def _session(timeout=10):
-    s = requests.Session()
-    s.headers.update({"User-Agent": USER_AGENT})
-    return s
+def _policy_get(url, *, timeout=10, allow_redirects=True, method="GET", **kwargs):
+    """GET through the SSRF boundary -- never `requests` directly.
+
+    ``validate_public_url`` only checks the URL the operator typed. Following a
+    redirect with plain ``requests`` then leaves the boundary behind: a public
+    target with an open redirect walks the scan into ``169.254.169.254`` or a
+    loopback service, and the report describes a host nobody authorized.
+    ``fetch_flagged`` re-validates every hop and pins DNS.
+
+    ``host_changed`` comes back so a caller can refuse findings observed on a
+    different host than the one that was authorized.
+    """
+    if requests is None:
+        return None, False
+    headers = {"User-Agent": USER_AGENT}
+    headers.update(kwargs.pop("headers", None) or {})
+    if method == "GET":
+        return fetch_flagged(url, timeout=timeout, headers=headers,
+                             allow_redirects=allow_redirects, **kwargs)
+    # Method probing needs verbs the boundary helper does not wrap. The hop is
+    # unfollowed on purpose: a 30x must not be chased to an unchecked host.
+    return requests.request(method, url, timeout=timeout, headers=headers,
+                            allow_redirects=False, **kwargs), False
+
+
+def _attribution_error(final_url):
+    """A finding observed after a cross-host redirect is not about the target.
+
+    The boundary blocks link-local/loopback by default. With the lab override
+    on (``SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1``) the *destination checks* are
+    relaxed, so a public target can still redirect the scanner to another
+    private host. The response is then real, but attributing it to the
+    authorized target would be a lie in the report. Refuse the check and say
+    why, so the operator sees the redirect instead of a mislabelled finding.
+    """
+    where = f" (redirected to {final_url})" if final_url else ""
+    return {"error": "Target redirected to a different host; findings not "
+                     f"attributed to the authorized target{where}"}
 
 
 def check_security_headers(url, timeout=10):
@@ -55,7 +89,11 @@ def check_security_headers(url, timeout=10):
     if not ok:
         return findings, {"error": "URL policy blocked target"}
     try:
-        r = requests.get(url, timeout=timeout, allow_redirects=True, verify=False)
+        r, host_changed = _policy_get(url, timeout=timeout)
+        if r is None:
+            return findings, {}
+        if host_changed:
+            return findings, _attribution_error(getattr(r, "url", None))
         h = {k.lower(): v for k, v in r.headers.items()}
         if "content-security-policy" not in h:
             findings.append(_f("missing_csp", "Missing Content-Security-Policy header", "MEDIUM", "high",
@@ -105,7 +143,12 @@ def check_cors(url, timeout=10):
     if requests is None:
         return findings, {}
     try:
-        r = requests.get(url, headers={"Origin": "https://evil.example.com"}, timeout=timeout, verify=False)
+        r, host_changed = _policy_get(url, timeout=timeout,
+                                      headers={"Origin": "https://evil.example.com"})
+        if r is None:
+            return findings, {}
+        if host_changed:
+            return findings, _attribution_error(getattr(r, "url", None))
         acao = r.headers.get("Access-Control-Allow-Origin", "")
         acac = r.headers.get("Access-Control-Allow-Credentials", "")
         if acao == "https://evil.example.com":
@@ -132,7 +175,9 @@ def check_open_redirect(url, timeout=10):
     for param in ("next", "redirect", "url", "return", "continue", "dest"):
         test = base + "?" + urlencode({param: "https://evil.example.com/"})
         try:
-            r = requests.get(test, timeout=timeout, allow_redirects=False, verify=False)
+            r, _host_changed = _policy_get(test, timeout=timeout, allow_redirects=False)
+            if r is None:
+                continue
             loc = r.headers.get("Location", "")
             if "evil.example.com" in loc:
                 findings.append(_f("open_redirect", f"Open redirect via ?{param}=", "MEDIUM", "high",
@@ -154,7 +199,9 @@ def check_reflected_xss(url, timeout=10):
     for param in ("q", "search", "query", "name", "input", "id", "page"):
         test = base + "?" + urlencode({param: payload})
         try:
-            r = requests.get(test, timeout=timeout, verify=False)
+            r, host_changed = _policy_get(test, timeout=timeout)
+            if r is None or host_changed:
+                continue
             if payload in r.text:
                 findings.append(_f("reflected_xss", f"Reflected XSS via ?{param}=", "HIGH", "high",
                                    f"Payload reflected unencoded in response (param {param})",
@@ -178,7 +225,10 @@ def check_sqli(url, timeout=10):
     base = f"{parsed.scheme}://{parsed.netloc}{parsed.path or '/'}"
     for param in ("id", "q", "search", "name", "user", "page"):
         try:
-            r = requests.get(base + "?" + urlencode({param: "'"}), timeout=timeout, verify=False)
+            r, host_changed = _policy_get(base + "?" + urlencode({param: "'"}),
+                                          timeout=timeout)
+            if r is None or host_changed:
+                continue
             text = r.text.lower()
             for pat in SQL_ERRORS:
                 if re.search(pat, text):
@@ -229,7 +279,10 @@ def check_sensitive_files(url, timeout=10):
     hits, rejected = [], []
     for path in SENSITIVE_FILE_PATHS:
         try:
-            r = requests.get(base + path, timeout=timeout, verify=False, allow_redirects=False)
+            r, _host_changed = _policy_get(base + path, timeout=timeout,
+                                           allow_redirects=False)
+            if r is None:
+                continue
         except Exception:
             continue
         if r.status_code != 200 or not r.content:
@@ -259,7 +312,9 @@ def check_http_methods(url, timeout=10):
         return findings, {}
     for method in ("TRACE", "PUT", "DELETE"):
         try:
-            r = requests.request(method, url, timeout=timeout, verify=False)
+            r, host_changed = _policy_get(url, timeout=timeout, method=method)
+            if r is None or host_changed:
+                continue
             if r.status_code not in (405, 501, 403):
                 sev = "MEDIUM" if method == "TRACE" else "LOW"
                 findings.append(_f("http_method", f"HTTP {method} not disabled ({r.status_code})", sev, "medium",

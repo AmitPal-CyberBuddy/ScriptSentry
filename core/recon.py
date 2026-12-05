@@ -16,7 +16,7 @@ try:
 except ImportError:
     requests = None
 
-from core.url_policy import validate_public_url
+from core.url_policy import fetch_flagged, validate_public_url
 
 # Scanners deliberately talk to broken/self-signed endpoints: that is the
 # finding. urllib3 warns on every such request, which buried the engine's own
@@ -106,8 +106,18 @@ def http_fingerprint(url: str, timeout: int = 10) -> dict:
         out["error"] = f"URL policy: {reason}"
         return out
     try:
-        r = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=timeout,
-                         allow_redirects=True, verify=False)
+        # Through the boundary, not around it: a redirect off the authorized
+        # host must not be followed (see core.vuln_scanner._policy_get).
+        r, host_changed = fetch_flagged(
+            url, headers={"User-Agent": USER_AGENT}, timeout=timeout)
+        if r is None:
+            out["error"] = "No response"
+            return out
+        if host_changed:
+            # Keep the evidence, but say the host moved so the report does not
+            # attribute it to the target the operator named.
+            out["host_changed"] = True
+            out["final_url"] = getattr(r, "url", url)
         out["status"] = r.status_code
         out["final_url"] = r.url
         out["headers"] = dict(r.headers)

@@ -245,8 +245,14 @@ def safe_get(url: str, *, timeout=15, headers=None, max_redirects=MAX_REDIRECTS,
     if cancel_check:
         watcher = threading.Thread(target=_watch, name="scriptsentry-cancel-watch", daemon=True)
         watcher.start()
+    # `max_redirects=0` means "do not follow at all": return the first
+    # response, 3xx or not. Open-redirect detection needs exactly that -- the
+    # raw Location header of the target, with no second hop to validate.
+    # A positive budget keeps the original contract: follow up to N and raise
+    # "Too many redirects" beyond it.
+    hops = max(0, int(max_redirects))
     try:
-        for _ in range(max(0, int(max_redirects)) + 1):
+        for _hop in range(hops + 1):
             if cancel_check and cancel_check():
                 raise ValueError("Request cancelled")
             valid, reason, pinned_ips = _validate_and_pin(current)
@@ -274,6 +280,8 @@ def safe_get(url: str, *, timeout=15, headers=None, max_redirects=MAX_REDIRECTS,
                 finally:
                     socket.getaddrinfo = original
             if response.is_redirect or response.status_code in (301, 302, 303, 307, 308):
+                if hops == 0:
+                    return response
                 location = response.headers.get("Location")
                 response.close()
                 if not location:
@@ -285,6 +293,41 @@ def safe_get(url: str, *, timeout=15, headers=None, max_redirects=MAX_REDIRECTS,
         stop_watch.set()
         session.close()
     raise ValueError("Too many redirects")
+
+
+def _host_key(url: str) -> str:
+    """Host identity for "did this request leave the target?" comparisons."""
+    try:
+        return (urlparse(str(url)).hostname or "").rstrip(".").lower()
+    except Exception:
+        return ""
+
+
+def fetch_flagged(url: str, *, allow_redirects: bool = True, **kwargs):
+    """Fetch through the SSRF boundary, reporting a host change.
+
+    ``safe_get`` already validates every hop and pins DNS. This wrapper exists
+    because the VAPT scanners need to *know* whether a redirect moved the
+    request to a different host: a finding observed on another host is not a
+    finding about the target, and silently reporting one mislabels the
+    evidence at hand-off time.
+
+    Returns ``(response, host_changed)``. ``host_changed`` is False when the
+    request was never followed (``allow_redirects=False``), so a scanner that
+    wants the raw 3xx for open-redirect detection still gets it -- unfollowed,
+    and therefore without a destination to fear.
+    """
+    kwargs.pop("allow_redirects", None)
+    if not allow_redirects:
+        # Open-redirect detection needs the raw 3xx *of the target*. Safe to
+        # return unfollowed: the boundary still validates the URL we request,
+        # and not following means there is no destination to reach.
+        return safe_get(url, max_redirects=0, **kwargs), False
+    response = safe_get(url, **kwargs)
+    if response is None:
+        return None, False
+    final_url = getattr(response, "url", None) or url
+    return response, _host_key(final_url) != _host_key(url)
 
 
 def read_response_text(response, *, max_bytes=MAX_PAGE_BYTES) -> Optional[str]:

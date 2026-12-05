@@ -115,11 +115,35 @@ not a finding. Verify before you report.
 |---|---|
 | Authorization acknowledgement required before a scan | `webui/vapt/index.html` (`#auth-check`) |
 | Private/reserved targets blocked by default (SSRF) | `core/url_policy.py`, all HTTP helpers |
+| Every redirect hop re-validated + DNS pinned | `core/url_policy.safe_get`; VAPT phases reach the network only through it |
+| Cross-host redirects never attributed to the target | `_attribution_error` in `core/vuln_scanner.py` |
 | Explicit opt-in for lab targets | `--no-private-block`, `SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1` |
 | Per-scan request caps | `config.py` profiles, `core/fuzzer.py` |
 | Cancellation | `core/jobs.py` cancel event checked between and inside phases |
 | Pairing token + origin trust | `api/auth.py` |
 | Local-only default bind | `server.py` (`127.0.0.1`) |
+
+### Why the redirect rule matters
+
+Checking the URL you were given is not enough. A target that answers
+`302 Location: http://169.254.169.254/` (or `127.0.0.1`, or any other private
+host) would otherwise walk the scanner out of scope *after* the check passed,
+and the report would then describe a host nobody authorized.
+
+Every VAPT request therefore goes through `core.url_policy.safe_get`, which
+re-validates each hop and pins the resolved IP. Two layers:
+
+1. **Default config** — every private/reserved destination is refused, the
+   target's own private addressing included.
+2. **Lab mode** (`SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1`) — destination checks
+   are relaxed so you can scan your own network, but a redirect that *changes
+   host* is still refused for attribution: the scanner returns an error
+   instead of a finding, so evidence is never filed against the wrong asset.
+
+This was a real bug, not a hypothetical: the VAPT scanners originally validated
+the first URL and then called `requests.get(..., allow_redirects=True)`. Four
+checks followed a redirect into link-local space. `tests/test_vapt_ssrf_boundary.py`
+pins the behaviour and fails if the boundary is bypassed again.
 
 ## 6. Reading a report
 

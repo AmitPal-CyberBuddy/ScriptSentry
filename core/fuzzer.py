@@ -15,7 +15,23 @@ try:
 except ImportError:
     requests = None
 
-from core.url_policy import validate_public_url
+from core.url_policy import fetch_flagged, validate_public_url
+
+
+def _get(url, *, timeout=10, allow_redirects=True, **kwargs):
+    """Fuzzing requests go through the SSRF boundary, not around it.
+
+    Every probe here is built from a dictionary word, so a target that answers
+    ``302 -> http://169.254.169.254/`` would otherwise turn the *fuzzer* -- the
+    fastest, highest-volume phase -- into an SSRF primitive. ``fetch_flagged``
+    re-validates each hop and pins DNS.
+    """
+    if requests is None:
+        return None, False
+    headers = {"User-Agent": globals().get("USER_AGENT") or "ScriptSentry"}
+    headers.update(kwargs.pop("headers", None) or {})
+    return fetch_flagged(url, timeout=timeout, headers=headers,
+                         allow_redirects=allow_redirects)
 
 # Scanners deliberately talk to broken/self-signed endpoints: that is the
 # finding. urllib3 warns on every such request, which buried the engine's own
@@ -87,7 +103,9 @@ def fuzz_directories(base_url: str, wordlist: list[str], timeout: int = 8,
     for _ in range(2):
         try:
             probe = "/sscan-nonexistent-" + uuid.uuid4().hex[:10]
-            r = requests.get(root + probe, timeout=timeout, verify=False, allow_redirects=False)
+            r, _ = _get(root + probe, timeout=timeout, allow_redirects=False)
+            if r is None:
+                continue
             if r.status_code == 200:
                 baseline_len = baseline_len or len(r.content)
                 baseline_body = baseline_body or r.text[:4000]
@@ -131,7 +149,9 @@ def fuzz_directories(base_url: str, wordlist: list[str], timeout: int = 8,
                      min(1.0, count / max(1, min(len(wordlist), max_requests))))
         url = urljoin(root + "/", word)
         try:
-            r = requests.get(url, timeout=timeout, verify=False, allow_redirects=False)
+            r, _ = _get(url, timeout=timeout, allow_redirects=False)
+            if r is None:
+                continue
             if r.status_code == 200 and _is_soft_404(r.text):
                 continue
             if r.status_code in (200, 301, 302, 403) and len(r.content) != baseline_len:
@@ -162,7 +182,9 @@ def discover_params(base_url: str, timeout: int = 8, cancel_check=None) -> tuple
         if cancel_check and cancel_check():
             break
         try:
-            r = requests.get(base + "?" + urlencode({param: canary}), timeout=timeout, verify=False)
+            r, _ = _get(base + "?" + urlencode({param: canary}), timeout=timeout)
+            if r is None:
+                continue
             if canary in r.text:
                 hits.append({"param": param, "reflected": True})
                 findings.append(_f("fuzz_param", f"Parameter reflected: ?{param}=", "LOW", "medium",
@@ -181,7 +203,9 @@ def parse_robots_sitemap(base_url: str, timeout: int = 8) -> tuple[list[str], li
     root = f"{parsed.scheme}://{parsed.netloc}"
     for path in ("/robots.txt", "/sitemap.xml"):
         try:
-            r = requests.get(root + path, timeout=timeout, verify=False)
+            r, _ = _get(root + path, timeout=timeout)
+            if r is None:
+                continue
             if r.status_code == 200:
                 text = r.text
                 if path == "/robots.txt":
