@@ -34,10 +34,24 @@ class VaptRoutesMixin:
             if modules is not None and not isinstance(modules, list):
                 self._send_error_json("modules must be a list", 400)
                 return True
+            # Per-scan rate limit. Validated here rather than silently ignored:
+            # an operator who asks for pacing and does not get it will assume
+            # the target is protected when it is not.
+            rps = body.get("rps")
+            if rps is not None:
+                try:
+                    rps = float(rps)
+                except (TypeError, ValueError):
+                    self._send_error_json("rps must be a number", 400)
+                    return True
+                if rps < 0 or rps > 1000:
+                    self._send_error_json("rps must be between 0 and 1000", 400)
+                    return True
 
             job = jobs.create(mode="vapt", source=target, profile=profile)
             job.scan_type = scan_type
             job.modules = modules
+            job.rps = rps if (rps is not None and rps > 0) else None
 
             def _run():
                 if not job.start():
@@ -58,7 +72,7 @@ class VaptRoutesMixin:
 
                     report = run_vapt(target, scan_type=scan_type, profile=profile,
                                       modules=modules, cancel_check=job.cancel_event.is_set,
-                                      progress=_progress)
+                                      progress=_progress, rps=getattr(job, "rps", None))
                     # Persist to history (never raise into pipeline)
                     try:
                         from core.history import record_scan

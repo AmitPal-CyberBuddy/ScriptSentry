@@ -171,26 +171,97 @@ def _validate_and_pin(url: str):
 
 
 # ---------------------------------------------------------------------------
-# Crawl politeness: an optional per-host minimum interval between requests.
-# Off by default (SCRIPTSENTRY_CRAWL_DELAY_MS=0). safe_get is the single
-# choke point for every network fetch (pages, scripts, source maps), so the
-# delay applies to the whole crawl, not just the download stage.
+# Request pacing: an optional per-host minimum interval between requests.
+# Off by default (SCRIPTSENTRY_CRAWL_DELAY_MS=0 / SCRIPTSENTRY_RPS unset).
+# safe_get is the single choke point for every network fetch (pages, scripts,
+# source maps), so the limit applies to the whole scan -- recon, vuln, fuzz and
+# JS -- not just one phase.
+#
+# Two ways to express the same limit, because operators think in both:
+#   SCRIPTSENTRY_RPS=2              -> at most 2 requests/second per host
+#   SCRIPTSENTRY_CRAWL_DELAY_MS=500 -> at least 500ms between requests
+# A VAPT scan whose fuzzer runs 500 requests at 20/s will knock over a small
+# production host; the answer has to be reachable without editing source.
 # ---------------------------------------------------------------------------
 
 _DELAY_LOCK = threading.Lock()
 _LAST_REQUEST = {}
 
+#: Never go faster than this, however the limit is written. "0 delay" once the
+#: operator asks for pacing is a footgun: a typo (--rps 999999) would flood the
+#: target while appearing to be rate-limited.
+MIN_REQUEST_INTERVAL = 0.005
 
-def crawl_delay_seconds():
+
+def rps_to_interval(rps):
+    """Requests/second -> seconds between requests (0 and None mean unlimited)."""
     try:
-        return max(0.0, float(os.environ.get("SCRIPTSENTRY_CRAWL_DELAY_MS", "0")) / 1000.0)
+        value = float(rps)
+    except (TypeError, ValueError):
+        return 0.0
+    if value <= 0:
+        return 0.0
+    return max(MIN_REQUEST_INTERVAL, 1.0 / value)
+
+
+def _env_float(name):
+    try:
+        return float(os.environ.get(name, "") or 0)
     except (TypeError, ValueError):
         return 0.0
 
 
-def politeness_wait(url):
-    """Sleep so this thread's request honors the per-host delay (if any)."""
-    delay = crawl_delay_seconds()
+def crawl_delay_seconds():
+    """The effective per-host interval, in seconds.
+
+    An explicit millisecond delay wins over an RPS budget: it is the more
+    precise instruction, and a config that sets both should not be a surprise.
+    """
+    try:
+        millis = _env_float("SCRIPTSENTRY_CRAWL_DELAY_MS")
+    except (TypeError, ValueError):
+        millis = 0.0
+    if millis > 0:
+        return millis / 1000.0
+    return rps_to_interval(_env_float("SCRIPTSENTRY_RPS"))
+
+
+#: Per-scan override. A concurrent engine can run several scans at once, each
+#: with its own limit, so this cannot live in os.environ. The VAPT phases are
+#: single-threaded within a job, which makes a thread-local the right scope:
+#: the dashboard's job thread carries its own pacing and cannot leak it into
+#: another job running in a different thread.
+_SCAN_DELAY = threading.local()
+
+
+def set_scan_delay(delay):
+    """Pin the pacing for the current thread (``None`` restores the env)."""
+    _SCAN_DELAY.seconds = None if delay is None else max(0.0, float(delay))
+
+
+def scan_delay():
+    """The thread's pinned delay, or ``None`` when it has not been set."""
+    return getattr(_SCAN_DELAY, "seconds", None)
+
+
+def reset_politeness():
+    """Forget per-host timestamps (tests, and a fresh scan in a long process)."""
+    with _DELAY_LOCK:
+        _LAST_REQUEST.clear()
+    set_scan_delay(None)
+
+
+def politeness_wait(url, *, delay=None):
+    """Sleep so this request honors the per-host interval.
+
+    ``delay`` overrides the environment, so a caller that already resolved the
+    limit (the scan profiles do) does not pay an env lookup per request.
+    """
+    if delay is None:
+        delay = scan_delay()
+    if delay is None:
+        delay = crawl_delay_seconds()
+    delay = float(delay or 0)
     if delay <= 0:
         return
     try:
@@ -201,12 +272,15 @@ def politeness_wait(url):
         return
     with _DELAY_LOCK:
         now = time.monotonic()
-        previous = _LAST_REQUEST.get(host, 0.0)
-        wait = previous + delay - now
-        if wait > 0:
-            _LAST_REQUEST[host] = now + wait
-        else:
+        # `time.monotonic()` is uptime on Linux, so it can legitimately be near
+        # zero on a freshly-booted machine. Defaulting "no previous request" to
+        # 0.0 would then look like a request that just happened and make the
+        # very first request sleep a full interval. Track absence explicitly.
+        if host not in _LAST_REQUEST:
             _LAST_REQUEST[host] = now
+            return
+        wait = _LAST_REQUEST[host] + delay - now
+        _LAST_REQUEST[host] = now + max(0.0, wait)
     if wait > 0:
         time.sleep(min(wait, 30.0))
 

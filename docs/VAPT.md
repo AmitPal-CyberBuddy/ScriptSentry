@@ -66,8 +66,36 @@ probes are listed under `soft_404_rejected` in the report detail).
 - **robots.txt / sitemap.xml**: parsed for *discovery*, never reported as an
   exposure — these files are meant to be public.
 
-Caps by profile: 200 / 500 / 1000 requests, with a fixed inter-request delay and
-a cancel check before every request.
+Caps by profile: 200 / 500 / 1000 requests, with a cancel check before every
+request.
+
+### Pacing a scan you do not want to disturb
+
+Unpaced by default. When the target is production, say so:
+
+```bash
+python main.py --vapt https://client.example --rps 2      # ≤2 requests/second/host
+python main.py --vapt https://client.example --delay-ms 500   # ≥500ms between
+```
+
+In the console, the **Rate limit — requests/sec** field does the same thing per
+scan. `--delay-ms` wins over `--rps` if both are set; `SCRIPTSENTRY_RPS` and
+`SCRIPTSENTRY_CRAWL_DELAY_MS` are the environment equivalents.
+
+The limit is enforced in `core.url_policy.politeness_wait`, which sits inside
+`safe_get` — the single choke point for every request in every phase — so it is
+not specific to fuzzing. It is **per host**, and it is *honest*: `--rps 10`
+measured 0.100s between requests at the target, not "roughly ten a second".
+The resolved limit is recorded in the report under `pacing`, so a hand-off can
+state how hard the target was hit.
+
+Two details worth knowing:
+
+- A typo like `--rps 999999` is clamped to a floor interval rather than
+  becoming a flood. An "unlimited" setting you asked to be limited is worse
+  than no setting.
+- The first request to a host is never delayed, and the limit is scoped to the
+  scan's own thread — two concurrent jobs keep their own pacing.
 
 ### Phase 4 — Consolidated report (`core/vapt_report.py`)
 

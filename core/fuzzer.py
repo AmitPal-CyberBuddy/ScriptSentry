@@ -18,6 +18,15 @@ except ImportError:
 from core.url_policy import fetch_flagged, validate_public_url
 
 
+def _pace(delay):
+    """Wait between fuzz requests at the operator's limit (no-op when unset)."""
+    if delay is None:
+        return
+    if delay <= 0:
+        return
+    time.sleep(delay)
+
+
 def _get(url, *, timeout=10, allow_redirects=True, **kwargs):
     """Fuzzing requests go through the SSRF boundary, not around it.
 
@@ -85,7 +94,8 @@ def _f(fid, title, severity, confidence, evidence, remediation, cwe="", owasp=""
 
 
 def fuzz_directories(base_url: str, wordlist: list[str], timeout: int = 8,
-                     max_requests: int = 500, cancel_check=None, progress=None) -> tuple[list[dict], list[dict]]:
+                     max_requests: int = 500, cancel_check=None, progress=None,
+                     delay: float | None = None) -> tuple[list[dict], list[dict]]:
     """Returns (hits, findings). Hits: [{path, status, length}]."""
     hits, findings = [], []
     if requests is None:
@@ -167,7 +177,12 @@ def fuzz_directories(base_url: str, wordlist: list[str], timeout: int = 8,
                                        f"Confirm /{word} is intentionally restricted.", "CWE-200", "A05:2021"))
         except Exception:
             continue
-        time.sleep(0.05)  # gentle rate limit
+        # Pacing is the caller's resolved limit, not a hardcoded guess: the
+        # fuzz phase fires the most requests, so an operator's --rps has to
+        # apply here or it applies nowhere. `_get` already waits per host
+        # through safe_get; this keeps the loop honest when a caller has
+        # explicitly resolved a slower interval.
+        _pace(delay)
     return hits, findings
 
 
@@ -225,7 +240,8 @@ def parse_robots_sitemap(base_url: str, timeout: int = 8) -> tuple[list[str], li
     return endpoints, findings
 
 
-def run_fuzz(target: str, profile: str = "balanced", cancel_check=None, progress=None) -> tuple[dict, list[dict]]:
+def run_fuzz(target: str, profile: str = "balanced", cancel_check=None, progress=None,
+             delay: float | None = None) -> tuple[dict, list[dict]]:
     from core.recon import normalize_target
     url = normalize_target(target)
     findings: list[dict] = []
@@ -236,7 +252,8 @@ def run_fuzz(target: str, profile: str = "balanced", cancel_check=None, progress
 
     if progress:
         progress("fuzz", "Directory fuzzing…", 0.0)
-    hits, f = fuzz_directories(url, wordlist, max_requests=max_req, cancel_check=cancel_check, progress=progress)
+    hits, f = fuzz_directories(url, wordlist, max_requests=max_req, cancel_check=cancel_check,
+                               progress=progress, delay=delay)
     findings.extend(f)
 
     if progress:

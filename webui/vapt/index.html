@@ -151,6 +151,13 @@
               <p class="vapt-hint">Controls ports, fuzz wordlist size, timeouts, and request caps.</p>
             </div>
             <div class="vapt-field">
+              <label for="rps-input">Rate limit — requests/sec</label>
+              <input id="rps-input" type="number" min="0" max="1000" step="0.5"
+                     placeholder="unpaced" inputmode="decimal" />
+              <p class="vapt-hint">Per host. Set this before scanning a production
+                system: 5 means at most five requests a second. Blank = unpaced.</p>
+            </div>
+            <div class="vapt-field">
               <label>Modules</label>
               <div class="check-group">
                 <label><input type="checkbox" id="mod-recon" checked /> Recon</label>

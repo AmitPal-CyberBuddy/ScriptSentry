@@ -408,6 +408,13 @@ def build_parser():
     parser.add_argument("--no-private-block", action="store_true",
                         help="With --vapt, allow private/reserved targets for this run "
                              "(lab use only; equivalent to SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1)")
+    parser.add_argument("--rps", type=float, default=None, metavar="N",
+                        help="With --vapt, cap requests per second per host (e.g. --rps 2). "
+                             "Default: unpaced. Use this before pointing a scan at a "
+                             "production host you do not want to overload.")
+    parser.add_argument("--delay-ms", type=int, default=None, metavar="MS",
+                        help="With --vapt, minimum milliseconds between requests per host. "
+                             "Wins over --rps when both are given.")
     parser.add_argument("--host", default=os.environ.get("SCRIPTSENTRY_HOST", "127.0.0.1"),
                         help="Dashboard bind address (loopback by default)")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
@@ -568,6 +575,12 @@ def _run_vapt_cli(args):
 
     if args.no_private_block:
         os.environ["SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS"] = "1"
+    # Pacing travels through the same env the crawler already reads, so the CLI
+    # and the dashboard cannot drift into two different limiter implementations.
+    if args.delay_ms is not None:
+        os.environ["SCRIPTSENTRY_CRAWL_DELAY_MS"] = str(max(0, args.delay_ms))
+    elif args.rps is not None:
+        os.environ["SCRIPTSENTRY_RPS"] = str(args.rps)
 
     target = args.targets[0]
     phase_seen = set()

@@ -114,10 +114,17 @@ class PolitenessTest(unittest.TestCase):
         self.assertEqual(sleeps, [])
 
     def test_cap_at_30_seconds(self):
+        """A 2-minute configured delay must still cap a single sleep at 30s.
+
+        The first request to a host is never delayed (that rule has its own
+        test in test_request_pacing), so this primes one request first and
+        asserts on the second.
+        """
         sleeps = []
         with mock.patch.dict(os.environ, {"SCRIPTSENTRY_CRAWL_DELAY_MS": "120000"}), \
                 mock.patch.object(url_policy.time, "monotonic", side_effect=[0.0, 0.0]), \
                 mock.patch.object(url_policy.time, "sleep", side_effect=sleeps.append):
+            url_policy.politeness_wait("https://c.example.com/prime")
             url_policy.politeness_wait("https://c.example.com/x")
         self.assertEqual(sleeps, [30.0])
 

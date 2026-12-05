@@ -228,6 +228,10 @@
     setProgress(2, "Starting…", "recon"); log("Target: " + target);
     try {
       const body = { target, scan_type: scanType, profile: $("#profile-select").value, modules };
+      // The rate limit is the one setting a cautious operator will reach for
+      // first, so it must exist in the console and not only on the CLI.
+      const rps = parseFloat($("#rps-input")?.value);
+      if (Number.isFinite(rps) && rps > 0) body.rps = rps;
       const r = await api("/api/vapt/scan", { method: "POST", body: JSON.stringify(body) });
       jobId = r.job_id || r.job?.id;
       if (!jobId) throw new Error("Engine did not return a job id.");

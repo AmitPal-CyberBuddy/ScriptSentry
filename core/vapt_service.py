@@ -90,7 +90,8 @@ def _cancelled(cancel_check) -> bool:
 
 
 def run_vapt(target: str, scan_type: str = "full", profile: str = "balanced",
-             modules: list[str] | None = None, cancel_check=None, progress=None) -> dict:
+             modules: list[str] | None = None, cancel_check=None, progress=None,
+             rps: float | None = None) -> dict:
     """Run a VAPT scan synchronously.
 
     ``progress(phase, label, overall_percent)`` is called before each phase and
@@ -100,10 +101,31 @@ def run_vapt(target: str, scan_type: str = "full", profile: str = "balanced",
     phases.
     """
     mods = resolve_modules(scan_type, modules)
+    # Resolve the operator's pacing once for the whole scan: an env lookup per
+    # request is wasted work, and every phase should obey the same limit. A
+    # per-scan `rps` is passed explicitly rather than written into the process
+    # environment -- two concurrent jobs must not overwrite each other's limit.
+    from core.url_policy import crawl_delay_seconds, rps_to_interval, set_scan_delay
+    delay = rps_to_interval(rps) if rps else crawl_delay_seconds()
+    set_scan_delay(delay)
+    report_progress = _phase_reporter(progress, phase_plan(mods))
+    # The limit is thread-pinned for this scan only: leaving it set would apply
+    # it to whatever runs next on this thread (another job, or a plain crawl).
+    try:
+        return _run_vapt_phases(
+            target=target, scan_type=scan_type, profile=profile, mods=mods,
+            cancel_check=cancel_check, report_progress=report_progress,
+            delay=delay, rps=rps,
+        )
+    finally:
+        set_scan_delay(None)
+
+
+def _run_vapt_phases(*, target, scan_type, profile, mods, cancel_check,
+                     report_progress, delay, rps=None):
+    """The phase sequence itself, with pacing already resolved."""
     recon_detail = vuln_detail = fuzz_detail = None
     findings: list[dict] = []
-    plan = phase_plan(mods)
-    report_progress = _phase_reporter(progress, plan)
 
     def _say(phase, label):
         report_progress(phase, label, 0.0)
@@ -127,7 +149,8 @@ def run_vapt(target: str, scan_type: str = "full", profile: str = "balanced",
     if "fuzz" in mods:
         _say("fuzz", "Fuzzing: directories, parameters, robots/sitemap…")
         fuzz_detail, fuzz_findings = fuzzer.run_fuzz(
-            target, profile=profile, cancel_check=cancel_check, progress=report_progress)
+            target, profile=profile, cancel_check=cancel_check,
+            progress=report_progress, delay=delay)
         findings.extend(fuzz_findings)
         if _cancelled(cancel_check):
             raise RuntimeError("Scan canceled")
@@ -144,6 +167,10 @@ def run_vapt(target: str, scan_type: str = "full", profile: str = "balanced",
         extra_findings=findings,
     )
     report["modules"] = mods
+    # Visible in the report on purpose: "how hard did this scan hit the
+    # target?" is a question the operator has to be able to answer.
+    report["pacing"] = {"interval_seconds": round(delay, 4),
+                        "max_rps": round(1.0 / delay, 2) if delay > 0 else None}
     report_progress("report", "Report ready", 1.0)
     return report
 
