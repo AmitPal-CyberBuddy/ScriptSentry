@@ -81,6 +81,61 @@ def executive_summary(target: str, findings: list[dict], score: int, verdict: st
     return " ".join(lines)
 
 
+#: Automated scan output is a *signal*, not a verified vulnerability. Every
+#: VAPT finding therefore starts with a triage state that says so; an analyst
+#: moves it forward to ``confirmed`` (or back to ``false_positive``). The
+#: vocabulary is core.triage's, so a decision made here is the same decision
+#: the JS analyzer's triage UI reads and writes.
+INITIAL_TRIAGE = {
+    "confirmed": "confirmed",     # deterministic proof (e.g. a file that must exist)
+    "high": "open",
+    "medium": "needs_review",
+    "low": "needs_review",
+}
+
+
+def annotate_triage(findings, decisions=None):
+    """Stamp VAPT findings with a triage identity and an initial state.
+
+    The HTML footer has always said "findings are triage signals -- verify
+    before acting", but the report carried no triage data at all: there was no
+    way to record *which* signal had been verified. That gap made the sentence
+    a claim the tool could not back up.
+
+    Each finding gains ``triage_fp`` (the engine fingerprint, so a decision can
+    be addressed), ``triage_status`` and ``triage_note``. A stored decision
+    always wins over the confidence-derived default. Errors are contained: a
+    read-only or absent state directory must not fail a scan.
+    """
+    if decisions is None:
+        try:
+            from core.triage import triage_map
+            decisions = triage_map()
+        except Exception:
+            decisions = {}
+    for finding in findings or []:
+        if not isinstance(finding, dict):
+            continue
+        try:
+            from core.history import fingerprint
+            key = fingerprint(finding)
+        except Exception:
+            continue
+        finding["triage_fp"] = key
+        stored = (decisions or {}).get(key)
+        if stored:
+            finding["triage_status"] = stored.get("status", "")
+            finding["triage_note"] = stored.get("note", "") or ""
+        else:
+            finding.setdefault(
+                "triage_status",
+                INITIAL_TRIAGE.get(str(finding.get("confidence") or "").lower(),
+                                   "needs_review"),
+            )
+            finding.setdefault("triage_note", "")
+    return findings
+
+
 def build_consolidated(target: str, scan_type: str, profile: str,
                        recon=None, vuln=None, fuzz=None, js_findings=None,
                        extra_findings=None) -> dict:
@@ -104,6 +159,7 @@ def build_consolidated(target: str, scan_type: str, profile: str,
         all_findings.extend(extra_findings)
 
     findings = deduplicate(all_findings)
+    annotate_triage(findings)
     score, verdict, breakdown = risk_score(findings)
     counts = dict(Counter(str(f.get("severity", "LOW")).upper() for f in findings))
     for sev in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"):
@@ -135,8 +191,10 @@ def normalize_report(report: dict) -> dict:
     findings = [f for f in (report.get("findings") or []) if isinstance(f, dict)]
     for f in findings:
         f["severity"] = str(f.get("severity") or "LOW").upper()
-        for key in ("id", "title", "confidence", "remediation", "cwe", "owasp", "phase"):
+        for key in ("id", "title", "confidence", "remediation", "cwe", "owasp", "phase",
+                    "triage_status", "triage_fp"):
             f[key] = _text(f.get(key))
+        f["triage_note"] = _text(f.get("triage_note"), 500)
         f["evidence"] = _text(f.get("evidence"))
     if not findings:
         score, verdict, breakdown = risk_score(findings)
@@ -204,6 +262,9 @@ def render_txt(report: dict) -> str:
         refs = " ".join(x for x in (f.get("cwe", ""), f.get("owasp", "")) if x)
         if refs:
             lines.append(f"  Refs: {refs}")
+        lines.append(f"  Triage: {f.get('triage_status', 'needs_review')}")
+        if f.get("triage_note"):
+            lines.append(f"  Note: {f['triage_note']}")
         lines.append("")
     lines.append("Authorized testing only. Findings are triage signals — verify before acting.")
     return "\n".join(lines)
@@ -217,6 +278,7 @@ def render_html(report: dict) -> str:
     for f in report["findings"]:
         rows += (f"<tr><td><code>{esc(f.get('id'))}</code></td><td>{esc(f.get('severity'))}</td>"
                  f"<td>{esc(f.get('title'))}</td><td>{esc(f.get('evidence','')[:160])}</td>"
+                 f"<td>{esc(f.get('triage_status'))}</td>"
                  f"<td>{esc(f.get('remediation','')[:200])}</td></tr>")
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>ScriptSentry VAPT Report — {esc(report['target'])}</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:1000px;margin:32px auto;padding:0 20px;color:#111}}
@@ -227,19 +289,23 @@ th{{background:#f5f5f5}} .risk{{font-size:20px;font-weight:700}}</style></head><
 <p class="risk">Risk: {esc(report['verdict'])} ({report['risk_score']}/100)</p>
 <h2>Executive summary</h2><p>{esc(report['executive_summary'])}</p>
 <h2>Findings ({len(report['findings'])})</h2>
-<table><tr><th>ID</th><th>Severity</th><th>Title</th><th>Evidence</th><th>Remediation</th></tr>{rows}</table>
-<p><i>Authorized testing only. Findings are triage signals — verify before acting.</i></p></body></html>"""
+<table><tr><th>ID</th><th>Severity</th><th>Title</th><th>Evidence</th><th>Triage</th><th>Remediation</th></tr>{rows}</table>
+<p><i>Authorized testing only. Automated scan output is a <b>signal</b>, not proof:
+<code>triage</code> separates machine-found from analyst-verified. Move a finding to
+<code>confirmed</code> only after reproducing it.</i></p></body></html>"""
 
 
 def render_csv(report: dict) -> str:
     report = normalize_report(report)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["id", "severity", "confidence", "phase", "title", "evidence", "remediation", "cwe", "owasp"])
+    w.writerow(["id", "severity", "confidence", "phase", "title", "evidence",
+                "triage_status", "triage_note", "remediation", "cwe", "owasp"])
     for f in report["findings"]:
         w.writerow([_csv_safe(f.get(key)) for key in
                     ("id", "severity", "confidence", "phase", "title",
-                     "evidence", "remediation", "cwe", "owasp")])
+                     "evidence", "triage_status", "triage_note",
+                     "remediation", "cwe", "owasp")])
     return buf.getvalue()
 
 

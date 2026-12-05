@@ -131,15 +131,39 @@
   }
   const PHASE_ORDER = ["recon","vuln","fuzz","js","report"];
 
+  // Triage separates a machine signal from an analyst-verified finding. The
+  // engine already ships the state (and the fingerprint used to address it);
+  // showing it is what makes the report a hand-off document rather than a
+  // wall of alerts.
+  const TRIAGE_LABEL = {
+    open: "open", needs_review: "needs review", confirmed: "confirmed",
+    false_positive: "false positive", informational: "informational",
+  };
+
+  function triageBadge(f) {
+    const status = f.triage_status;
+    if (!status) return "";
+    const label = TRIAGE_LABEL[status] || status.replace(/_/g, " ");
+    return `<span class="triage triage-${esc(status)}" title="Analyst triage state">${esc(label)}</span>`;
+  }
+
   function findingCard(f) {
     const sev = (f.severity || "LOW").toUpperCase();
+    const fp = f.triage_fp || "";
+    const options = ["open", "needs_review", "confirmed", "false_positive", "informational"]
+      .map(st => `<option value="${st}"${st === f.triage_status ? " selected" : ""}>${TRIAGE_LABEL[st]}</option>`)
+      .join("");
     return `<div class="finding">
       <div class="finding-head"><span class="fid">${esc(f.id || f.rule || "finding")}</span>
       <span class="sev ${sevClass(sev)}">${esc(sev)}</span>
-      <span class="meta">${esc(f.confidence || "")} · ${esc(f.cwe || f.owasp || "")}</span></div>
+      <span class="meta">${esc(f.confidence || "")} · ${esc(f.cwe || f.owasp || "")}</span>
+      ${triageBadge(f)}</div>
       <p><b>${esc(f.title || f.message || "")}</b></p>
       ${f.evidence ? `<p class="meta">Evidence: <code>${esc(f.evidence)}</code></p>` : ""}
       ${f.remediation ? `<p class="fix">Fix: ${esc(f.remediation)}</p>` : ""}
+      ${fp ? `<p class="meta triage-set">Triage:
+        <select class="triage-select" data-triage-fp="${esc(fp)}" aria-label="Triage state">${options}</select>
+        ${f.triage_note ? `<span class="triage-note">${esc(f.triage_note)}</span>` : ""}</p>` : ""}
     </div>`;
   }
 
@@ -272,6 +296,45 @@
     p.classList.add("is-active"); p.setAttribute("aria-checked","true");
     scanType = p.dataset.type; syncModules();
   }));
+
+  // Triage is delegated: finding cards are re-rendered on every result, so a
+  // per-card listener would be lost. The decision is persisted server-side
+  // (core.triage) under the engine fingerprint, which is why it survives a
+  // re-scan: the same finding keeps the same fingerprint.
+  document.addEventListener("change", async (event) => {
+    const select = event.target.closest?.(".triage-select");
+    if (!select) return;
+    const fp = select.dataset.triageFp;
+    const status = select.value;
+    const card = select.closest(".finding");
+    const note = card?.querySelector(".triage-note")?.textContent || "";
+    select.disabled = true;
+    try {
+      // api() already parses the body and throws on a non-2xx response.
+      const data = await api("/api/triage", {
+        method: "POST",
+        body: JSON.stringify({ fingerprint: fp, status, note }),
+      });
+      if (data && data.ok === false) throw new Error(data.error || "Rejected");
+      // Target the state badge explicitly. Severity pills use `.sev`, so a
+      // `triage-<status>` class can only be the triage badge.
+      const badge = card?.querySelector(
+        ".triage-open, .triage-needs_review, .triage-confirmed, " +
+        ".triage-false_positive, .triage-informational");
+      if (badge) {
+        badge.className = "triage triage-" + status;
+        badge.textContent = TRIAGE_LABEL[status] || status.replace(/_/g, " ");
+      }
+    } catch (err) {
+      // Say so rather than leaving the control showing a decision that was
+      // never recorded -- a silently lost triage note is worse than an error.
+      select.value = select.dataset.prev || select.value;
+      els.error.textContent = `Triage not saved: ${err.message}`;
+      els.error.hidden = false;
+    } finally {
+      select.disabled = false;
+    }
+  });
 
   $$("[data-export]").forEach(b => b.addEventListener("click", () => exportReport(b.dataset.export)));
   $("#save-token").addEventListener("click", saveToken);

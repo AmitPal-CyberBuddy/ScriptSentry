@@ -123,6 +123,26 @@ not a finding. Verify before you report.
 | Pairing token + origin trust | `api/auth.py` |
 | Local-only default bind | `server.py` (`127.0.0.1`) |
 
+### Automated signals vs. verified findings
+
+Every finding carries a **triage state**: `open`, `needs review`, `confirmed`,
+`false positive`, or `informational`. The report footer has always said
+"findings are triage signals — verify before acting"; that sentence is only
+honest if the report can record *which* signal you verified.
+
+- A scan starts each finding at `open` (high confidence) or `needs review`
+  (medium/low). Nothing is ever auto-`confirmed`.
+- Change a state in the console, or `POST /api/triage`, and the decision is
+  stored server-side in the history database, keyed by the engine fingerprint.
+- The decision follows the finding across re-scans: same vulnerability, same
+  fingerprint, decision intact.
+- `triage_status` and `triage_note` appear in TXT, HTML, CSV and JSON exports,
+  so a hand-off shows what is machine-found and what a human checked.
+
+Triage does not change the risk score. The score describes the *target*; triage
+describes *your confidence in each finding*. Keeping them separate is what stops
+a dismissed finding from quietly lowering the headline number.
+
 ### Why the redirect rule matters
 
 Checking the URL you were given is not enough. A target that answers

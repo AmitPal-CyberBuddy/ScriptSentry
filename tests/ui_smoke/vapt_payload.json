@@ -1,149 +1,302 @@
 {
-  "ok": true,
-  "ready": true,
-  "target": "https://example.com",
-  "job": {
-    "id": "job1",
-    "status": "done",
-    "phase": "report",
-    "percent": 100,
-    "message": "Done"
-  },
   "payload": {
-    "target": "https://example.com",
     "vapt": {
-      "target": "https://example.com",
-      "scan_type": "full",
-      "profile": "balanced",
-      "generated_at": "2026-12-05T10:00:00+00:00",
-      "risk_score": 72,
-      "verdict": "HIGH",
+      "target": "http://127.0.0.1:9001",
+      "scan_type": "vuln",
+      "profile": "fast",
+      "generated_at": "2026-12-05T21:14:30+00:00",
+      "risk_score": 49,
       "risk": {
-        "score": 72,
-        "verdict": "HIGH",
+        "score": 49,
+        "verdict": "MEDIUM",
         "breakdown": [
-          "HIGH \u00d7 3 \u2192 +30"
+          "HIGH \u00d7 1 \u2192 +15",
+          "MEDIUM \u00d7 6 \u2192 +28",
+          "LOW \u00d7 4 \u2192 +6"
         ]
       },
+      "verdict": "MEDIUM",
       "counts": {
+        "HIGH": 1,
+        "MEDIUM": 6,
+        "LOW": 4,
         "CRITICAL": 0,
-        "HIGH": 3,
-        "MEDIUM": 2,
-        "LOW": 1,
-        "INFO": 0,
         "critical": 0,
-        "high": 3,
-        "medium": 2,
-        "low": 1,
+        "high": 1,
+        "medium": 6,
+        "low": 4,
+        "INFO": 0,
         "info": 0
       },
-      "executive_summary": "Assessment of https://example.com completed with HIGH risk (72/100).",
       "findings": [
         {
-          "id": "missing_csp",
-          "title": "No Content-Security-Policy header",
+          "id": "sensitive_file",
+          "title": "Sensitive file exposed: /.env",
           "severity": "HIGH",
           "confidence": "high",
-          "evidence": "header absent",
-          "remediation": "Add a CSP.",
-          "cwe": "CWE-693",
+          "evidence": "GET /.env \u2192 200 (33 bytes, contains environment-variable assignments)",
+          "remediation": "Block /.env at the web server / WAF; remove from document root.",
+          "cwe": "CWE-200",
           "owasp": "A05:2021",
-          "phase": "vuln"
-        },
-        {
-          "id": "cors_wildcard",
-          "title": "CORS allows any origin",
-          "severity": "HIGH",
-          "confidence": "high",
-          "evidence": "Access-Control-Allow-Origin: *",
-          "remediation": "Allowlist origins.",
-          "cwe": "CWE-942",
-          "owasp": "A05:2021",
-          "phase": "vuln"
+          "phase": "vuln",
+          "triage_fp": "0357746ecf98043383d4c84f13fa07f4dfb9ca01",
+          "triage_status": "open",
+          "triage_note": ""
         },
         {
           "id": "open_port",
-          "title": "Open port 8080/tcp (http-proxy)",
-          "severity": "HIGH",
+          "title": "Open port 22/tcp (ssh)",
+          "severity": "MEDIUM",
           "confidence": "high",
-          "evidence": "8080/tcp open",
-          "remediation": "Close unused ports.",
+          "evidence": "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u10",
+          "remediation": "Close or firewall port 22 if not required; restrict to trusted networks.",
           "cwe": "CWE-200",
           "owasp": "A05:2021",
-          "phase": "recon"
+          "phase": "recon",
+          "triage_fp": "3d4c5d8138254e763c950f34f835d90394db9ec3",
+          "triage_status": "open",
+          "triage_note": ""
+        },
+        {
+          "id": "open_port",
+          "title": "Open port 111/tcp (rpcbind)",
+          "severity": "MEDIUM",
+          "confidence": "high",
+          "evidence": "111/tcp open",
+          "remediation": "Close or firewall port 111 if not required; restrict to trusted networks.",
+          "cwe": "CWE-200",
+          "owasp": "A05:2021",
+          "phase": "recon",
+          "triage_fp": "516263d5c6cd4bb43825128b9a76c5986fb0ff34",
+          "triage_status": "open",
+          "triage_note": ""
+        },
+        {
+          "id": "missing_csp",
+          "title": "Missing Content-Security-Policy header",
+          "severity": "MEDIUM",
+          "confidence": "high",
+          "evidence": "No CSP header present",
+          "remediation": "Add a restrictive CSP (default-src 'self'; ...).",
+          "cwe": "CWE-1021",
+          "owasp": "A05:2021",
+          "phase": "vuln",
+          "triage_fp": "23153f53cd0ce6c407cddd741b3b2759fc5b95fa",
+          "triage_status": "open",
+          "triage_note": ""
+        },
+        {
+          "id": "clickjacking",
+          "title": "Missing clickjacking protection (X-Frame-Options / CSP frame-ancestors)",
+          "severity": "MEDIUM",
+          "confidence": "high",
+          "evidence": "Neither header present",
+          "remediation": "Add X-Frame-Options: DENY or CSP frame-ancestors 'none'.",
+          "cwe": "CWE-1021",
+          "owasp": "A05:2021",
+          "phase": "vuln",
+          "triage_fp": "aecc934292793dd12c51bd624f0f67fda29299cf",
+          "triage_status": "open",
+          "triage_note": ""
+        },
+        {
+          "id": "cookie_httponly",
+          "title": "Cookie missing HttpOnly flag",
+          "severity": "MEDIUM",
+          "confidence": "medium",
+          "evidence": "sid=abc; Path=/",
+          "remediation": "Add HttpOnly to session cookies.",
+          "cwe": "CWE-1004",
+          "owasp": "A02:2021",
+          "phase": "vuln",
+          "triage_fp": "15adc05534897249d907cd371f48f0dfdee1365a",
+          "triage_status": "needs_review",
+          "triage_note": ""
+        },
+        {
+          "id": "cors_wildcard",
+          "title": "CORS wildcard Access-Control-Allow-Origin: *",
+          "severity": "MEDIUM",
+          "confidence": "high",
+          "evidence": "ACAO=* ACAC=",
+          "remediation": "Replace wildcard with an explicit origin allowlist.",
+          "cwe": "CWE-942",
+          "owasp": "A01:2021",
+          "phase": "vuln",
+          "triage_fp": "16f447fa1187d198039315f2741584748cd56132",
+          "triage_status": "open",
+          "triage_note": ""
         },
         {
           "id": "server_disclosure",
-          "title": "<script>alert(1)</script> Server banner",
-          "severity": "MEDIUM",
-          "confidence": "high",
-          "evidence": "nginx/1.2",
-          "remediation": "Strip the banner.",
-          "cwe": "CWE-200",
-          "owasp": "",
-          "phase": "recon"
-        },
-        {
-          "id": "dir_listing",
-          "title": "Directory listing at /backup/",
-          "severity": "MEDIUM",
-          "confidence": "medium",
-          "evidence": "/backup/ -> 200",
-          "remediation": "Disable listings.",
-          "cwe": "CWE-548",
-          "owasp": "A05:2021",
-          "phase": "fuzz"
-        },
-        {
-          "id": "innerHTML_sink",
-          "title": "Untrusted data reaches innerHTML",
+          "title": "Server header discloses: BaseHTTP/0.6 Python/3.11.2, DemoTarget/1.0",
           "severity": "LOW",
-          "confidence": "medium",
-          "evidence": "app.js:120",
-          "remediation": "Use textContent.",
-          "cwe": "CWE-79",
-          "owasp": "A03:2021",
-          "phase": "js"
+          "confidence": "high",
+          "evidence": "BaseHTTP/0.6 Python/3.11.2, DemoTarget/1.0",
+          "remediation": "Remove or genericise the Server header.",
+          "cwe": "CWE-200",
+          "owasp": "A05:2021",
+          "phase": "recon",
+          "triage_fp": "b3f6b18b5b64fea815087a3c2edfceb88ef4bdf5",
+          "triage_status": "open",
+          "triage_note": ""
+        },
+        {
+          "id": "missing_nosniff",
+          "title": "Missing X-Content-Type-Options: nosniff",
+          "severity": "LOW",
+          "confidence": "high",
+          "evidence": "Header absent",
+          "remediation": "Add X-Content-Type-Options: nosniff.",
+          "cwe": "CWE-693",
+          "owasp": "A05:2021",
+          "phase": "vuln",
+          "triage_fp": "afa58db945693cf501ae8978c1c678c059757e6e",
+          "triage_status": "open",
+          "triage_note": ""
+        },
+        {
+          "id": "missing_referrer_policy",
+          "title": "Missing Referrer-Policy header",
+          "severity": "LOW",
+          "confidence": "high",
+          "evidence": "Header absent",
+          "remediation": "Add Referrer-Policy: strict-origin-when-cross-origin.",
+          "cwe": "CWE-200",
+          "owasp": "A05:2021",
+          "phase": "vuln",
+          "triage_fp": "63f7f53ecc3d512a3c676718ba9c6768a0c98b6f",
+          "triage_status": "open",
+          "triage_note": ""
+        },
+        {
+          "id": "missing_permissions_policy",
+          "title": "Missing Permissions-Policy header",
+          "severity": "LOW",
+          "confidence": "high",
+          "evidence": "Header absent",
+          "remediation": "Add a restrictive Permissions-Policy.",
+          "cwe": "CWE-693",
+          "owasp": "A05:2021",
+          "phase": "vuln",
+          "triage_fp": "496f2382a45bfd99ce4ce797dc4c158fc7e1bd0c",
+          "triage_status": "open",
+          "triage_note": ""
         }
       ],
+      "executive_summary": "VAPT assessment of http://127.0.0.1:9001 completed with overall risk MEDIUM (score 49/100). Total findings: 11 (Critical: 0, High: 1, Medium: 6, Low: 4, Info: 0). Top risks: sensitive_file: Sensitive file exposed: /.env; open_port: Open port 22/tcp (ssh); open_port: Open port 111/tcp (rpcbind). All findings are triage signals \u2014 verify manually before remediation.",
       "recon": {
-        "host": "example.com",
+        "target": "http://127.0.0.1:9001",
+        "url": "http://127.0.0.1:9001",
+        "host": "127.0.0.1",
         "dns": {
+          "host": "127.0.0.1",
           "ips": [
-            "93.184.216.34"
-          ]
+            "127.0.0.1"
+          ],
+          "reverse": "localhost",
+          "records": {
+            "A": [
+              "127.0.0.1"
+            ],
+            "AAAA": [
+              "127.0.0.1"
+            ],
+            "MX": [],
+            "TXT": [],
+            "NS": [],
+            "CNAME": []
+          }
+        },
+        "http": {
+          "url": "http://127.0.0.1:9001",
+          "status": 200,
+          "headers": {
+            "Server": "BaseHTTP/0.6 Python/3.11.2, DemoTarget/1.0",
+            "Date": "Sat, 05 Dec 2026 21:14:30 GMT",
+            "Content-Type": "text/html",
+            "Access-Control-Allow-Origin": "*",
+            "Set-Cookie": "sid=abc; Path=/",
+            "Content-Length": "77"
+          },
+          "tech": [
+            "Server: BaseHTTP/0.6 Python/3.11.2, DemoTarget/1.0"
+          ],
+          "cookies": [
+            "sid=abc"
+          ],
+          "final_url": "http://127.0.0.1:9001/",
+          "body_snippet": "<html><head><title>Demo</title></head><body><div id=root></div></body></html>"
+        },
+        "tls": {
+          "host": "127.0.0.1",
+          "port": 9001,
+          "tls": false,
+          "cert": {},
+          "protocols": [],
+          "error": "[SSL: WRONG_VERSION_NUMBER] wrong version number (_ssl.c:992)"
         },
         "ports": {
+          "host": "127.0.0.1",
           "open": [
             {
-              "port": 8080,
-              "service": "http-proxy"
+              "port": 22,
+              "service": "ssh",
+              "banner": "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u10"
+            },
+            {
+              "port": 111,
+              "service": "rpcbind",
+              "banner": ""
             }
-          ]
+          ],
+          "scanned": 10
         }
       },
       "vuln": {
+        "target": "http://127.0.0.1:9001",
+        "url": "http://127.0.0.1:9001",
         "checks": {
-          "headers": {},
-          "cors": {}
+          "headers": {
+            "status": 200,
+            "headers": {
+              "Server": "BaseHTTP/0.6 Python/3.11.2, DemoTarget/1.0",
+              "Date": "Sat, 05 Dec 2026 21:14:30 GMT",
+              "Content-Type": "text/html",
+              "Access-Control-Allow-Origin": "*",
+              "Set-Cookie": "sid=abc; Path=/",
+              "Content-Length": "77"
+            }
+          },
+          "cors": {
+            "acao": "*",
+            "acac": ""
+          },
+          "open_redirect": {},
+          "xss": {},
+          "sqli": {},
+          "sensitive": {
+            "hits": [
+              "/.env"
+            ],
+            "soft_404_rejected": [
+              "/.git/HEAD",
+              "/.DS_Store",
+              "/server-status",
+              "/phpinfo.php",
+              "/wp-config.php",
+              "/config.php"
+            ]
+          },
+          "methods": {}
         }
       },
-      "fuzz": {
-        "directories": [
-          {
-            "url": "/backup/",
-            "status": 200
-          }
-        ],
-        "params": [],
-        "endpoints": []
-      },
+      "fuzz": null,
       "modules": [
         "recon",
-        "vuln",
-        "fuzz",
-        "js"
+        "vuln"
       ]
-    }
+    },
+    "target": "http://127.0.0.1:9001"
   }
 }

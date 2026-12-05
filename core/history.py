@@ -165,6 +165,17 @@ def fingerprint(finding):
             source = source or left
             sink = sink or right
             break
+    # A VAPT finding is identified by (id, phase, title): it has no file or
+    # source->sink pair. The prefix keeps that shape disjoint from the JS
+    # analyzer's, whose hash must stay byte-identical (baselines and stored
+    # triage decisions depend on it).
+    if finding.get("phase") and not finding.get("file"):
+        raw = "vapt|" + "|".join((
+            part(finding.get("id") or finding.get("type")),
+            part(finding.get("phase")),
+            part(finding.get("title")),
+        ))
+        return hashlib.sha1(raw.encode("utf-8", errors="replace")).hexdigest()
     raw = "|".join((
         part(finding.get("id") or finding.get("type")),
         part(finding.get("file")),
@@ -191,8 +202,12 @@ def _vapt_rows(results):
     for finding in findings:
         if not isinstance(finding, dict):
             continue
+        # Identity: a VAPT finding has a `phase`, not a `file`. Writing the
+        # phase into `file` to reuse the shared fingerprint made the history
+        # row and the report's own finding hash differently, so a triage
+        # decision addressed by the report could never be found again.
         entry = dict(finding)
-        entry.setdefault("file", entry.get("phase") or "vapt")
+        entry["file"] = ""
         if isinstance(entry.get("evidence"), str):
             # `fingerprint` reads source->sink pairs from list evidence; keep
             # the text on `sink` so identity survives a re-run's byte jitter.

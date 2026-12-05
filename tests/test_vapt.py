@@ -486,6 +486,100 @@ class OriginTrustTest(unittest.TestCase):
         self.assertFalse(self.auth.is_allowed_origin("https://other.example"))
 
 
+class VaptTriageTest(unittest.TestCase):
+    """VAPT findings carry a triage state, and it survives a re-scan.
+
+    The HTML report has always said "findings are triage signals -- verify
+    before acting", but a VAPT finding had no triage field at all: there was
+    nowhere to record *which* signal had been verified. The JS analyzer had the
+    whole mechanism (core.triage, persisted in the history DB); VAPT ignored it.
+    """
+
+    def setUp(self):
+        import tempfile
+        from unittest import mock
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        patcher = mock.patch.dict(os.environ, {"SCRIPTSENTRY_STATE_DIR": self._tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        # history caches its connection; reset so the temp dir is honoured.
+        try:
+            import core.history as history
+            history.reset_connection()
+        except Exception:
+            pass
+
+    def _report(self, *findings):
+        from core.vapt_report import build_consolidated
+        return build_consolidated("https://example.com", "full", "balanced",
+                                  vuln=({}, list(findings)))
+
+    def _finding(self, fid="missing_csp", confidence="high"):
+        return {"id": fid, "title": f"T {fid}", "severity": "HIGH",
+                "confidence": confidence, "evidence": "absent", "phase": "vuln"}
+
+    def test_every_finding_carries_a_triage_state(self):
+        report = self._report(self._finding(), self._finding("x_frame", "medium"))
+        for f in report["findings"]:
+            self.assertIn("triage_status", f)
+            self.assertIn("triage_fp", f)
+            self.assertTrue(f["triage_fp"])
+
+    def test_initial_state_follows_confidence(self):
+        report = self._report(self._finding(confidence="high"),
+                              self._finding("med", confidence="medium"))
+        by_id = {f["id"]: f["triage_status"] for f in report["findings"]}
+        self.assertEqual("open", by_id["missing_csp"])
+        self.assertEqual("needs_review", by_id["med"])
+
+    def test_a_stored_decision_overrides_the_default(self):
+        """The decision must follow the finding, not the scan."""
+        from core import triage as triage_store
+        from core.vapt_report import annotate_triage
+        first = self._report(self._finding())["findings"][0]
+        triage_store.set_triage(first["triage_fp"], "false_positive",
+                                "CSP set at the CDN edge")
+        again = annotate_triage([dict(first)])
+        self.assertEqual("false_positive", again[0]["triage_status"])
+        self.assertEqual("CSP set at the CDN edge", again[0]["triage_note"])
+
+    def test_fingerprint_matches_the_history_row(self):
+        """A decision addressed by the report must be findable in history.
+
+        history stored the phase in ``file`` to reuse the shared fingerprint,
+        so the row hash and the report hash disagreed and every decision was
+        orphaned before it was ever made.
+        """
+        from core.history import _finding_rows, fingerprint
+        finding = self._finding()
+        report = self._report(finding)
+        recorded_fp = _finding_rows(report)[0][0]
+        self.assertEqual(recorded_fp, report["findings"][0]["triage_fp"])
+        self.assertEqual(fingerprint(finding), recorded_fp)
+
+    def test_js_analyzer_fingerprints_are_unchanged(self):
+        """VAPT identity is a new shape; the old one must stay byte-identical.
+
+        Baselines and any stored triage decision key off the JS hash, so a
+        change here would silently invalidate committed artifacts. The pinned
+        value below was captured from the implementation *before* VAPT triage
+        existed.
+        """
+        from core.history import fingerprint
+        js = {"id": "dom_xss", "file": "app.js", "title": "DOM XSS",
+              "sink": "innerHTML"}
+        self.assertEqual("848d9c8da09f6162fe401eaf2b916404d489505d",
+                         fingerprint(js))
+
+    def test_renderers_surface_triage(self):
+        from core.vapt_report import render_csv, render_html, render_txt
+        report = self._report(self._finding())
+        self.assertIn("triage", render_txt(report).lower())
+        self.assertIn("Triage", render_html(report))
+        self.assertIn("triage_status", render_csv(report))
+
+
 class ReportRenderTest(unittest.TestCase):
     """Every export format must render the same report without raising."""
 
