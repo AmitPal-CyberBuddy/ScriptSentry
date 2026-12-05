@@ -5,6 +5,7 @@ are enforced by DashboardHandler before dispatch (same as /api/analyze).
 """
 from __future__ import annotations
 
+import os
 import threading
 import time
 
@@ -37,6 +38,7 @@ class VaptRoutesMixin:
             # Per-scan rate limit. Validated here rather than silently ignored:
             # an operator who asks for pacing and does not get it will assume
             # the target is protected when it is not.
+            evidence = bool(body.get("evidence", False))
             rps = body.get("rps")
             if rps is not None:
                 try:
@@ -52,6 +54,7 @@ class VaptRoutesMixin:
             job.scan_type = scan_type
             job.modules = modules
             job.rps = rps if (rps is not None and rps > 0) else None
+            job.evidence = evidence
 
             def _run():
                 if not job.start():
@@ -73,6 +76,18 @@ class VaptRoutesMixin:
                     report = run_vapt(target, scan_type=scan_type, profile=profile,
                                       modules=modules, cancel_check=job.cancel_event.is_set,
                                       progress=_progress, rps=getattr(job, "rps", None))
+                    # Archive raw evidence for this scan, if the operator asked
+                    # for it. Failure is recorded in the report, never raised:
+                    # the findings are the deliverable.
+                    if getattr(job, "evidence", False):
+                        try:
+                            from core.vapt_evidence import collect, summary
+                            from core.state import state_dir
+                            manifest = collect(
+                                report, os.path.join(state_dir(), "evidence", job.id))
+                            report["evidence"] = summary(manifest)
+                        except Exception as exc:  # noqa: BLE001
+                            report["evidence"] = {"error": str(exc)[:200]}
                     # Persist to history (never raise into pipeline)
                     try:
                         from core.history import record_scan

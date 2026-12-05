@@ -427,6 +427,11 @@ def build_parser():
     parser.add_argument("--format", choices=list(REPORT_FORMATS) + ["all"], default="all", nargs="+", metavar="FMT",
                         help="Report format(s) to write: txt json html csv sarif openapi, or 'all' "
                              "(repeat or space-separate for several: --format sarif txt)")
+    parser.add_argument("--evidence", nargs="?", const="", default=None, metavar="DIR",
+                        help="With --vapt, also archive the raw phase evidence "
+                             "(response headers, port banners, fuzz hits) so a finding "
+                             "can be checked without re-fetching the target. Optional "
+                             "DIR (default: <output>/evidence).")
     parser.add_argument("--output", default=OUTPUT_DIR, metavar="DIR",
                         help=f"Directory for report files (default: {OUTPUT_DIR}/)")
     parser.add_argument("--fail-on", choices=["critical", "high", "medium", "low", "none"], default="none",
@@ -621,6 +626,18 @@ def _run_vapt_cli(args):
         wanted = list(renderers)
     output_dir = args.output
     os.makedirs(output_dir, exist_ok=True)
+    if args.evidence is not None:
+        from core.vapt_evidence import collect, summary
+        evidence_dir = args.evidence or os.path.join(output_dir, "evidence")
+        manifest = collect(report, evidence_dir)
+        report["evidence"] = summary(manifest)
+        if manifest.get("written"):
+            print(f"[+] Evidence — {manifest['directory']} "
+                  f"({len(manifest['phases'])} phase file(s))")
+        else:
+            # Never fatal: the report is the deliverable, evidence is a bonus.
+            print(f"[!] Evidence not written: {manifest.get('error', 'unknown')}",
+                  file=sys.stderr)
     written = []
     for fmt in wanted:
         renderer, ext = renderers[fmt]

@@ -232,6 +232,7 @@
       // first, so it must exist in the console and not only on the CLI.
       const rps = parseFloat($("#rps-input")?.value);
       if (Number.isFinite(rps) && rps > 0) body.rps = rps;
+      if ($("#evidence-check")?.checked) body.evidence = true;
       const r = await api("/api/vapt/scan", { method: "POST", body: JSON.stringify(body) });
       jobId = r.job_id || r.job?.id;
       if (!jobId) throw new Error("Engine did not return a job id.");

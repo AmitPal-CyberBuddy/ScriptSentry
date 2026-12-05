@@ -166,6 +166,11 @@
                 <label><input type="checkbox" id="mod-js" checked /> JS analysis</label>
               </div>
               <p class="vapt-hint">Modules auto-adjust to scan type. Uncheck to skip a phase.</p>
+              <label class="vapt-inline-check"><input type="checkbox" id="evidence-check" />
+                Keep raw evidence for review</label>
+              <p class="vapt-hint">Archives what each phase actually saw (headers,
+                port banners, fuzz hits) so a finding can be checked without
+                re-scanning the target.</p>
             </div>
           </div>
 

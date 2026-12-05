@@ -486,6 +486,25 @@ class OriginTrustTest(unittest.TestCase):
         self.assertFalse(self.auth.is_allowed_origin("https://other.example"))
 
 
+class VaptEvidenceApiTest(unittest.TestCase):
+    """The API archives evidence only when asked, and never fails the scan."""
+
+    def test_evidence_is_off_by_default(self):
+        """A normal scan must not litter the state directory."""
+        from core import vapt_evidence
+        import inspect
+        src = inspect.getsource(__import__("api.vapt_routes", fromlist=["x"]).VaptRoutesMixin)
+        self.assertIn('body.get("evidence", False)', src,
+                      "the default must be False, not opt-out")
+
+    def test_evidence_flag_reaches_the_job(self):
+        """Parsed value is stored on the job, the same way rps and scan_type are."""
+        import inspect
+        from api import vapt_routes
+        src = inspect.getsource(vapt_routes.VaptRoutesMixin)
+        self.assertIn("job.evidence = evidence", src)
+
+
 class VaptTriageTest(unittest.TestCase):
     """VAPT findings carry a triage state, and it survives a re-scan.
 

@@ -151,6 +151,44 @@ not a finding. Verify before you report.
 | Pairing token + origin trust | `api/auth.py` |
 | Local-only default bind | `server.py` (`127.0.0.1`) |
 
+### Keeping the evidence
+
+A report states conclusions. Checking one by hand normally means re-fetching
+the target — by which time it may have changed — or trusting the tool. The
+evidence archive keeps what each phase actually saw:
+
+```bash
+python main.py --vapt https://client.example --evidence        # → <output>/evidence/
+python main.py --vapt https://client.example --evidence ./case-42
+```
+
+In the console, tick **Keep raw evidence for review**. Off by default: a scan
+that writes nothing is the right default for a tool you point at arbitrary
+targets.
+
+Each phase that ran gets one JSON file (`recon.json`, `vuln.json`, `fuzz.json`)
+holding its structured detail — response headers, TLS record, port banners,
+soft-404 rejections, fuzz hits — plus a `manifest.json` with the target, the
+profile, per-phase byte counts and **SHA-256 digests**, and the finding count
+per phase. The report carries an `evidence` block pointing at the directory.
+
+The digests matter for hand-off: they let a second party confirm the evidence
+files are the ones the scan produced and have not been edited since.
+
+**Scope decision — this is an audit artifact, not a resume mechanism.** The
+phases are individually bounded by the profile caps and finish in seconds, so a
+checkpoint that could restart mid-scan would require every phase to become
+incremental and idempotent: real complexity and new failure modes for a benefit
+nobody can observe at this scan duration. What an interrupted scan actually
+needs is to be *diagnosable* — which phase died, and what the completed phases
+found — so the manifest records a `failed` entry with the error rather than
+pretending a partial run was complete. If scan durations grow by an order of
+magnitude, that trade-off should be revisited.
+
+Evidence never fails a scan. A full disk, an unwritable path or an
+unserialisable value is recorded in the manifest and reported on stderr; the
+findings are still written.
+
 ### Automated signals vs. verified findings
 
 Every finding carries a **triage state**: `open`, `needs review`, `confirmed`,

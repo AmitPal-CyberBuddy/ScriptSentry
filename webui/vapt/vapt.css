@@ -157,3 +157,14 @@
   font-size: 12px;
 }
 .triage-note { font-size: 12px; opacity: 0.8; }
+
+/* Checkbox that belongs to a field rather than a module group. */
+.vapt-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
