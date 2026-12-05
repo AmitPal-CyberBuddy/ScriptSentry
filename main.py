@@ -578,6 +578,16 @@ def _run_vapt_cli(args):
     from core.vapt_service import run_vapt
     from core.version import __version__
 
+    # `--profile` is shared with the JS analyzer, which also has "strict".
+    # Accepting strict here would silently fall back to balanced pacing and a
+    # 20-port scan -- a "stricter" scan that is actually weaker. The API has
+    # always rejected it; the CLI did not.
+    from config import VAPT_PROFILES
+    if args.profile not in VAPT_PROFILES:
+        print(f"[!] --profile {args.profile!r} is a JS-analyzer profile; "
+              f"--vapt supports: {', '.join(VAPT_PROFILES)}", file=sys.stderr)
+        return 2
+
     if args.no_private_block:
         os.environ["SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS"] = "1"
     # Pacing travels through the same env the crawler already reads, so the CLI

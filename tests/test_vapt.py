@@ -14,6 +14,7 @@ SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS) or is a pure function. What must hold:
 import json
 import os
 import threading
+import sys
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -484,6 +485,31 @@ class OriginTrustTest(unittest.TestCase):
         os.environ["SCRIPTSENTRY_ALLOWED_ORIGINS"] = "https://vapt.lab.internal"
         self.assertTrue(self.auth.is_allowed_origin("https://vapt.lab.internal"))
         self.assertFalse(self.auth.is_allowed_origin("https://other.example"))
+
+
+class VaptCliProfileTest(unittest.TestCase):
+    """--vapt must reject a JS-analyzer profile instead of silently degrading.
+
+    `--profile` is shared with the JS analyzer, which also has "strict".
+    run_vapt falls back to balanced pacing and a 20-port scan for anything it
+    does not recognise, so `--vapt --profile strict` produced a "stricter"
+    scan that was weaker than balanced -- with no warning. The API has always
+    rejected it (fast|balanced|thorough); the CLI did not.
+    """
+
+    def test_strict_is_rejected_for_vapt(self):
+        import subprocess
+        result = subprocess.run(
+            [sys.executable, "main.py", "--vapt", "https://example.com",
+             "--profile", "strict"],
+            capture_output=True, text=True, timeout=120,
+            cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        self.assertEqual(2, result.returncode, "bad input must exit 2")
+        self.assertIn("JS-analyzer profile", result.stderr)
+
+    def test_the_vapt_profiles_are_accepted(self):
+        from config import VAPT_PROFILES
+        self.assertEqual(("fast", "balanced", "thorough"), VAPT_PROFILES)
 
 
 class VaptEvidenceApiTest(unittest.TestCase):

@@ -137,6 +137,27 @@ not a finding. Verify before you report.
 - No cloud calls: the engine listens on loopback by default and the UI talks to
   the local engine only.
 
+### Known limits (read before quoting a result)
+
+- **Single host per scan.** A bare IP or a URL, not a CIDR. Expanding a /24
+  would mean 254 hosts x ports x fuzz words; that is a liability on any shared
+  network, so it is deliberately not implemented rather than merely missing.
+- **Signature-driven, not stateful.** The checks look for absent headers,
+  permissive CORS, exposed files and similar. Nothing walks an authenticated
+  workflow, so a vulnerability that only appears after login will be missed.
+- **`verify=False` throughout.** Weak-TLS hosts must be scannable, which means
+  the TLS phase can report "self-signed" but cannot distinguish it from an
+  intercepted connection. Do not run a scan over an untrusted network and treat
+  the transport as trustworthy.
+- **Catch-all responses are rejected on purpose.** A target answering 200 to
+  everything yields no exposure findings — by design, since the alternative is
+  a report full of false positives.
+- **The `frame-ancestors` CSP console warning is expected.** It cannot be
+  honoured from a `<meta>` tag; the real control is the `X-Frame-Options` header
+  the server already sends.
+- **Pacing is per process and per host.** Two concurrent scans against the same
+  host each honour their own limit; the aggregate is the sum.
+
 ## 5. Safety controls in the code
 
 | Control | Location |
