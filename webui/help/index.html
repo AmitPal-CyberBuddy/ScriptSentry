@@ -7,15 +7,25 @@
   <meta name="description" content="How ScriptSentry VAPT works: scan types, methodology, legal authorization, remediation guide, and FAQ." />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#060a13" />
-  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
-  <link rel="stylesheet" href="../styles.css" />
-  <link rel="stylesheet" href="../vapt/vapt.css" />
-  <script src="../config.js"></script>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/vapt/vapt.css" />
+  <script src="/config.js"></script>
 </head>
 <body>
   <header class="site-header"><div class="header-inner">
-    <a class="brand" href="../home/"><span class="brand-text"><span class="brand-name">ScriptSentry</span><span class="sub">VAPT Help</span></span></a>
-    <nav class="site-nav"><a href="../vapt/">Console</a><a href="./" class="is-active">Help</a><a href="../tool/">JS Analyzer</a><a href="../home/">Overview</a></nav>
+    <a class="brand" href="/home/">
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" role="img" aria-hidden="true" focusable="false">
+            <defs><linearGradient id="ssMarkHelp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee" /><stop offset="1" stop-color="#a78bfa" /></linearGradient></defs>
+            <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="url(#ssMarkHelp)" opacity=".16" />
+            <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="none" stroke="url(#ssMarkHelp)" stroke-width="2.2" stroke-linejoin="round" />
+            <g fill="none" stroke="#eaf6ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 12.4 9.8 16l3.4 3.6" /><path d="M18.8 12.4 22.2 16l-3.4 3.6" /><path d="M17.3 11.2 14.7 20.8" /></g>
+          </svg>
+        </span>
+      <span class="brand-text"><span class="brand-name">ScriptSentry</span><span class="sub">VAPT Help</span></span>
+    </a>
+    <nav class="site-nav"><a href="/vapt/">Console</a><a href="/help/" class="is-active">Help</a><a href="/tool/">JS Analyzer</a><a href="/home/">Overview</a></nav>
   </div></header>
   <main class="help-wrap">
     <span class="eyebrow">Help · Methodology · Legal</span>
@@ -23,7 +33,7 @@
     <p>ScriptSentry VAPT is a <b>local-only</b> vulnerability assessment and penetration testing toolkit. Point it at a URL or IP, choose a scan type, and it runs recon, web vulnerability checks, fuzzing, and JavaScript analysis — then delivers one consolidated report. Nothing leaves your machine.</p>
 
     <div class="help-card help-legal">
-      <h3>⚖️ Authorized testing only</h3>
+      <h3>Authorized testing only</h3>
       <p>Only scan applications and systems you <b>own</b> or have <b>explicit written permission</b> to test. You are responsible for complying with all applicable laws and the target's terms of service. ScriptSentry produces <b>triage signals, not proof of exploitation</b> — verify every finding manually and never use the tool to access systems without authorization.</p>
     </div>
 
@@ -85,7 +95,7 @@
     <h3>What does the tool NOT do?</h3>
     <p>It does not exploit, exfiltrate data, bruteforce credentials, or run denial-of-service payloads. All probes are non-destructive and rate-limited.</p>
 
-    <p style="margin-top:32px"><a class="btn primary" href="../vapt/">Open the VAPT console</a></p>
+    <p style="margin-top:32px"><a class="btn primary" href="/vapt/">Open the VAPT console</a></p>
   </main>
 </body>
 </html>

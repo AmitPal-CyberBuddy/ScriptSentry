@@ -218,15 +218,28 @@
     stopPoll(); setProgress(0, "Canceled", ""); showError("Scan canceled."); els.start.disabled = false; els.cancel.hidden = true;
   }
 
+  /* History rows: created_at is a Unix timestamp from SQLite, which rendered
+   * as "1796502802.858304" — unreadable. Show local time, and the finding
+   * count, which is what actually distinguishes one scan from another. */
+  function when(ts) {
+    const n = Number(ts);
+    if (!Number.isFinite(n) || n <= 0) return "—";
+    return new Date(n * 1000).toLocaleString(undefined, {
+      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+    });
+  }
+
   async function loadHistory() {
     try {
       const h = await api("/api/history?limit=10");
       const scans = h.scans || [];
       els.history.innerHTML = scans.length ? scans.map(s => `
         <div class="history-item"><span class="t">${esc(s.target || s.source || "—")}</span>
-        <span class="m">${esc(s.mode || "")} · ${esc(s.created_at || s.timestamp || "")} · risk ${esc(s.risk_score ?? "—")}</span></div>`).join("")
-        : `<p class="vapt-hint">No scans yet.</p>`;
-    } catch { els.history.innerHTML = `<p class="vapt-hint">History unavailable (engine offline).</p>`; }
+        <span class="m">${esc(s.mode || "")} · ${esc(when(s.created_at))} · ${esc(s.findings_total ?? 0)} finding(s)</span></div>`).join("")
+        : `<p class="vapt-hint">No scans yet. Completed VAPT scans appear here.</p>`;
+    } catch {
+      els.history.innerHTML = `<p class="vapt-hint">History unavailable — pair the engine with the token printed by <code>server.py</code>.</p>`;
+    }
   }
 
   async function exportReport(fmt) {
@@ -269,5 +282,37 @@
   $("#refresh-history").addEventListener("click", loadHistory);
   $("#nav-toggle")?.addEventListener("click", () => $("#site-nav")?.classList.toggle("is-open"));
 
-  syncModules(); validate(); checkEngine(); loadHistory();
+  // Chrome the console shares with the marketing page: the sticky header only
+  // gets its background once `.is-stuck` is set, and the progress bar under it
+  // is scaleX(0) until scrolled. That behaviour lives in the main app.js, which
+  // this page does not load, so without it the nav stays transparent over
+  // scrolled content forever.
+  function initChrome() {
+    const header = $("#site-header"), bar = $("#scroll-progress");
+    let queued = false;
+    const apply = () => {
+      queued = false;
+      header?.classList.toggle("is-stuck", window.scrollY > 8);
+      if (!bar) return;
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - window.innerHeight;
+      const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      bar.style.transform = `scaleX(${ratio})`;
+    };
+    window.addEventListener("scroll", () => {
+      if (queued) return;
+      queued = true;
+      window.requestAnimationFrame(apply);
+    }, { passive: true });
+    window.addEventListener("resize", apply, { passive: true });
+    apply();
+  }
+
+  // Boot order matters: history needs the pairing token, and the token is
+  // obtained (or auto-paired) by checkEngine(). Firing both at once made the
+  // history panel report "engine offline" on a perfectly healthy engine.
+  initChrome(); syncModules(); validate();
+  checkEngine()
+    .catch(() => {})
+    .then(() => loadHistory());
 })();

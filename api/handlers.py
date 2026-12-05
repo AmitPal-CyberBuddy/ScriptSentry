@@ -52,8 +52,18 @@ class DashboardHandler(AuthMixin, CorsMixin, ReportRoutesMixin, VaptRoutesMixin,
         # `tool/index.html` (JS-only analyzer), `help/index.html`, `home/index.html`
         # (landing/overview) and `changelog/index.html`.  A local engine is
         # launched to *use* the tool, so loopback visitors land on VAPT.
+        #
+        # This is a real 302, not a silent rewrite of self.path: a rewrite
+        # serves the console's HTML at "/" while the browser's base URL stays
+        # "/", so every relative asset in that page (app.js, vapt.css) resolves
+        # against the webroot instead of /vapt/ -- the page then runs the JS
+        # analyzer's bundle and loads HTML where CSS should be.
         if parsed.path == "/":
-            self.path = "/vapt/index.html"
+            self.send_response(302)
+            self.send_header("Location", "/vapt/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         return super().do_GET()
 
     def do_POST(self):

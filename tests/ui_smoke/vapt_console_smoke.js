@@ -110,6 +110,13 @@ const context = {
   fetch: async () => { throw new Error("fetch not stubbed for this assertion"); },
   URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} },
   location: { origin: "http://127.0.0.1:8000" },
+  scrollY: 0,
+  // The console's sticky header / scroll-progress wiring listens here. A bare
+  // object stands in for window: no jsdom, so nothing would catch a page that
+  // silently never registers its listener.
+  listeners: [],
+  addEventListener(type, fn, opts) { context.listeners.push({ type, fn, opts }); },
+  requestAnimationFrame(fn) { return fn(); },
 };
 context.window = context;
 context.globalThis = context;
@@ -132,6 +139,14 @@ function check(name, condition, detail) {
 
 check("boot survives an offline engine (no throw before render)",
   typeof els["#engine-status-text"].textContent === "string");
+
+// The sticky header and the 2px progress bar are inert without a scroll
+// listener: `is-stuck` is what gives the nav its background, so a page that
+// forgets to register one leaves the nav transparent over scrolled content.
+check("registers a scroll listener for the sticky header",
+  context.listeners.some(l => l.type === "scroll"));
+check("scroll listener is passive",
+  context.listeners.some(l => l.type === "scroll" && l.opts && l.opts.passive === true));
 
 // Feed a REAL result payload through the rendering path by replaying the
 // module scope: app.js is an IIFE, so exercise it the way the poller does —

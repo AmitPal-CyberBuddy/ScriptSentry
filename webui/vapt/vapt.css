@@ -4,8 +4,12 @@
 .vapt-hero { display:grid; grid-template-columns: 1.2fr .8fr; gap: clamp(20px,3vw,40px); align-items:start; padding: clamp(28px,4vw,56px) 0 clamp(20px,2vw,32px); }
 .vapt-hero-copy h1 { font-size: clamp(28px,3.4vw,44px); line-height:1.08; margin: 10px 0 12px; letter-spacing:-.02em; }
 .vapt-hero-copy p { color: var(--muted); font-size: clamp(15px,1.2vw,17px); line-height:1.6; max-width: 62ch; }
+/* The shared stylesheet draws `.badge + .badge::before { content: "/" }` to
+   make a quiet slash-separated meta row. These are real bordered pills, so
+   that separator only produced stray "/" glyphs before each chip -- reset it. */
 .vapt-hero .badges { display:flex; flex-wrap:wrap; gap:8px; margin: 16px 0; }
-.vapt-hero .badge { border:1px solid var(--hairline); border-radius:999px; padding:6px 12px; font-size:12.5px; color:var(--muted); background: rgba(255,255,255,.02); }
+.vapt-hero .badge { border:1px solid var(--hairline); border-radius:999px; padding:6px 12px; font-family: var(--font-mono); font-size:12.5px; color:var(--muted); background: rgba(255,255,255,.02); }
+.vapt-hero .badge + .badge::before { content: none; margin: 0; }
 .vapt-hero .hero-cta { display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; }
 @media (max-width: 900px){ .vapt-hero{ grid-template-columns:1fr; } }
 
@@ -13,6 +17,19 @@
    as an explicit modifier on the start button (and made a no-op here so the
    class audit has no undefined names). */
 .btn.primary { color: #04131c; }
+
+/* Several components below are display:flex, which beats the UA rule for
+   [hidden]. Without this, a "hidden" Cancel button renders next to Start and
+   the results/progress blocks stay visible when they should not. */
+.vapt-console [hidden], #results[hidden], .vapt-progress[hidden], .vapt-error[hidden] { display: none !important; }
+
+/* Legal acknowledgement is part of the form, not a header ornament: on its
+   own row directly above the target field, at readable size. */
+.vapt-legal { font-size: 13px; color: var(--muted); grid-column: 1 / -1; }
+.vapt-legal label { display: flex; gap: 9px; align-items: flex-start; cursor: pointer;
+  border: 1px solid rgba(255,159,67,.28); background: rgba(255,159,67,.05);
+  border-radius: 10px; padding: 10px 13px; line-height: 1.5; }
+.vapt-legal input { accent-color: var(--warning); margin-top: 2px; flex: none; }
 
 .vapt-console { padding: clamp(16px,2vw,28px); }
 .vapt-legal { font-size:13px; color:var(--muted); }
@@ -96,3 +113,10 @@
 .help-wrap th { color: var(--faint); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
 .help-card { border:1px solid var(--hairline); border-radius:12px; padding:16px; margin:14px 0; background: var(--panel); }
 .help-legal { border-color: rgba(255,159,67,.4); background: rgba(255,159,67,.06); }
+
+/* The skip link is for keyboard users: it must stay off-screen until it is
+   actually focused, or it floats over the scan form on first paint. */
+.skip-link:not(:focus):not(:focus-visible) {
+  top: -60px;
+  visibility: hidden;
+}

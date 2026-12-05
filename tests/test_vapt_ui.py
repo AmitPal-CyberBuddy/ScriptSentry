@@ -78,6 +78,42 @@ class VaptMarkupTest(unittest.TestCase):
             self.assertEqual(len(re.findall(r"<h1\b", src)), 1,
                              f"{page} must have exactly one <h1>")
 
+    def test_no_emoji_in_headings(self):
+        """Emoji render as tofu boxes on machines without an emoji font.
+
+        Minimal Linux/CI images and many corporate desktops ship no color
+        emoji font, so a scan-note heading turns into a blank square. Text
+        labels are legible everywhere.
+        """
+        emoji = [c for c in range(0x1F300, 0x1FAFF)] + [0x2696, 0x26A0]
+        for page in ("vapt/index.html", "help/index.html"):
+            with open(os.path.join(WEBUI, page), encoding="utf-8") as fh:
+                html = fh.read()
+            bad = sorted({ch for ch in html if ord(ch) in emoji})
+            self.assertEqual([], bad, f"{page} uses emoji that may render as tofu: {bad}")
+
+    def test_both_pages_carry_the_brand_mark(self):
+        """A header without its logo reads as an unstyled/broken page.
+
+        /vapt/ renders the inline SVG shield; /help/ rendered only the word
+        mark, so the two headers looked like different products.
+        """
+        for page in ("vapt/index.html", "help/index.html"):
+            with open(os.path.join(WEBUI, page), encoding="utf-8") as fh:
+                html = fh.read()
+            self.assertIn('class="mark"', html, f"{page} is missing the logo mark")
+            self.assertIn("<svg", html, f"{page} is missing the logo SVG")
+            self.assertIn("linearGradient", html, f"{page} is missing the logo gradient")
+
+    def test_hidden_controls_are_actually_hidden(self):
+        """``[hidden]`` loses to a component's display:flex — enforce it."""
+        css_path = os.path.join(WEBUI, "vapt", "vapt.css")
+        with open(css_path, encoding="utf-8") as fh:
+            css = fh.read()
+        self.assertIn("[hidden]", css,
+                      "buttons/blocks that start hidden must beat display:flex")
+        self.assertIn("display: none", css)
+
     def test_no_inline_scripts(self):
         # The pages ship a CSP with script-src 'self'.
         for page, src in SRC.items():
@@ -141,6 +177,62 @@ class VaptStyleTest(unittest.TestCase):
                          "vapt.css references design tokens styles.css never declares")
 
 
+class VaptAssetResolutionTest(unittest.TestCase):
+    """Assets must resolve the way the ENGINE serves these pages.
+
+    The console is reachable at two URLs: ``/`` (a 302 to ``/vapt/``) and the
+    directory URLs. A page that says ``src="app.js"`` is correct when served
+    at ``/vapt/`` but catastrophic at ``/``: it resolves to ``/app.js`` -- the
+    JS analyzer's bundle -- which returns 200, so nothing 404s and the wrong
+    program runs silently (observed: pairing never happened, nothing worked).
+    ``href="vapt.css"`` at ``/`` loads the 404 page as a stylesheet instead.
+
+    Root-relative paths (``/vapt/app.js``) are correct at every URL, and the
+    only absolute links allowed are ones the webroot really serves.
+    """
+
+    PAGES = {"vapt/index.html": "/vapt/", "help/index.html": "/help/"}
+    WEBROOT_FILES = {"app.js", "config.js", "styles.css", "index.html", "404.html"}
+
+    def test_assets_resolve_when_served_from_the_directory_url(self):
+        from urllib.parse import urljoin
+        for page, src in SRC.items():
+            for ref in re.findall(r'(?:href|src)="([^"]+)"', src):
+                if not ref or ref.startswith(("#", "http", "mailto:", "data:")):
+                    continue
+                resolved = urljoin("http://engine" + self.PAGES[page], ref)
+                self.assertTrue(resolved.startswith("http://engine/"),
+                                f"{page}: {ref} escapes the site root")
+
+    def test_no_relative_asset_collides_with_a_webroot_file(self):
+        """Catches ``src="app.js"`` (which becomes /app.js at the root URL)."""
+        from urllib.parse import urljoin
+        offenders = []
+        for page, src in SRC.items():
+            for ref in re.findall(r'(?:href|src)="([^"]+)"', src):
+                if not ref or ref.startswith(("#", "http", "/", "mailto:", "data:")):
+                    continue
+                # A relative reference is dangerous precisely because the page
+                # is also served at "/": it resolves to the webroot there.
+                resolved = urljoin("http://engine/", ref)
+                path = resolved.split("http://engine")[-1]
+                if path.count("/") == 1 and path.lstrip("/") in self.WEBROOT_FILES:
+                    offenders.append(f"{page}: {ref} -> {path}")
+        self.assertEqual([], offenders,
+                         "relative asset shadows a webroot file when the page is "
+                         "served at '/': " + "; ".join(offenders))
+
+    def test_all_page_assets_are_root_relative(self):
+        """Belt and braces: the pages use /... so every URL agrees."""
+        for page, src in SRC.items():
+            for ref in re.findall(r'(?:href|src)="([^"]+)"', src):
+                if ref.startswith(("#", "http", "mailto:", "data:")):
+                    continue
+                self.assertTrue(ref.startswith("/"),
+                                f"{page}: '{ref}' is relative; use a /root path so "
+                                f"the page behaves the same at '/' and at its own URL")
+
+
 class VaptApiContractTest(unittest.TestCase):
     """The JS and the server must agree on every endpoint and field."""
 
@@ -171,8 +263,10 @@ class VaptApiContractTest(unittest.TestCase):
 
     def test_root_route_serves_the_vapt_console(self):
         src = self.SERVER["api/handlers.py"]
-        self.assertIn('self.path = "/vapt/index.html"', src,
-                      "loopback / must land on the VAPT console")
+        self.assertIn('self.send_header("Location", "/vapt/")', src,
+                      "loopback / must redirect to the VAPT console (a silent "
+                      "rewrite keeps the browser's base URL at '/', which breaks "
+                      "every relative asset in the page)")
 
     def test_report_route_accepts_every_export_the_console_offers(self):
         offered = set(re.findall(r'data-export="([a-z]+)"', SRC["vapt/index.html"]))

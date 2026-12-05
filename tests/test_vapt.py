@@ -335,6 +335,61 @@ class FalsePositiveTest(unittest.TestCase):
         self.assertTrue(re.search(pattern, "AWS_KEY=AKIA123\nDB_URL=postgres://x"))
 
 
+class HistoryRecordingTest(unittest.TestCase):
+    """A VAPT report must record its findings, not zero of them.
+
+    ``core.history._finding_rows`` walks the JS analyzer's per-file shape
+    (``{file: {"findings": [...]}}``). A consolidated VAPT report is one flat
+    list, so every scan recorded ``findings_total = 0``: history said
+    "0 finding(s)" for an 11-finding scan and diffing could never report a
+    regression. These pin the flat shape and fingerprint stability.
+    """
+
+    def _report(self, findings):
+        return {"target": "https://example.com", "scan_type": "full",
+                "profile": "balanced", "findings": findings,
+                "risk_score": 40, "verdict": "MEDIUM"}
+
+    def _finding(self, fid="missing_csp", evidence="header absent"):
+        return {"id": fid, "title": "No Content-Security-Policy",
+                "severity": "HIGH", "confidence": "high",
+                "evidence": evidence, "phase": "vuln"}
+
+    def test_findings_are_recorded(self):
+        from core.history import _finding_rows
+        rows = _finding_rows(self._report([self._finding(), self._finding("cors_wildcard")]))
+        self.assertEqual(2, len(rows))
+        ids = {row["finding_id"] for _fp, row in rows}
+        self.assertEqual({"missing_csp", "cors_wildcard"}, ids)
+        for _fp, row in rows:
+            self.assertEqual("HIGH", row["severity"])
+            self.assertEqual(0, row["observation"])
+
+    def test_fingerprint_is_stable_and_order_independent(self):
+        from core.history import _finding_rows
+        one = [fp for fp, _ in _finding_rows(self._report([self._finding(), self._finding("cors_wildcard")]))]
+        two = [fp for fp, _ in _finding_rows(
+            self._report([self._finding("cors_wildcard"), self._finding()]))]
+        self.assertEqual(set(one), set(two), "re-running a scan must not look like new findings")
+
+    def test_a_new_finding_produces_exactly_one_new_fingerprint(self):
+        from core.history import _finding_rows
+        before = {fp for fp, _ in _finding_rows(self._report([self._finding()]))}
+        after = {fp for fp, _ in _finding_rows(
+            self._report([self._finding(), self._finding("weak_tls", "TLSv1")]))}
+        self.assertEqual(1, len(after - before), "a regression must be visible in the diff")
+
+    def test_js_analyzer_shape_still_works(self):
+        """The per-file branch must not regress: both shapes share one store."""
+        from core.history import _finding_rows
+        js_results = {"app.js": {"loc_id": "app.js", "findings": [
+            {"id": "dom_xss", "title": "DOM XSS", "severity": "HIGH",
+             "confidence": "medium", "sink": "innerHTML"}]}}
+        rows = _finding_rows(js_results)
+        self.assertEqual(1, len(rows))
+        self.assertEqual("dom_xss", rows[0][1]["finding_id"])
+
+
 class HealthProbeTest(_ServerMixin, unittest.TestCase):
     """/api/health must not publish the pairing token unless demo mode is on."""
 
@@ -524,9 +579,20 @@ class VaptApiTest(_ServerMixin, unittest.TestCase):
             status, _ = self._request(path)
             self.assertEqual(status, 200, f"{path} should be served")
 
-    def test_root_serves_the_vapt_console(self):
-        # "/" is rewritten to the VAPT console for loopback visitors.
-        status, data = self._request("/")
+    def test_root_redirects_to_the_vapt_console(self):
+        # A real 302 (not a silent rewrite): the browser's base URL must become
+        # /vapt/ so the console's assets resolve against that directory.
+        status, _ = self._request("/")
+        self.assertEqual(status, 302)
+        import http.client
+        conn = http.client.HTTPConnection("127.0.0.1", self.api_port, timeout=30)
+        conn.request("GET", "/")
+        response = conn.getresponse()
+        self.assertEqual("/vapt/", response.getheader("Location"))
+        response.read()
+        conn.close()
+
+        status, data = self._request("/vapt/")
         self.assertEqual(status, 200)
         self.assertIn(b"VAPT", data)
 

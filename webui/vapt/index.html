@@ -10,10 +10,10 @@
   <meta name="author" content="Amit Pal" />
   <meta name="referrer" content="no-referrer" />
   <meta name="robots" content="index, follow" />
-  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
-  <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
-  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" />
-  <link rel="manifest" href="../assets/site.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="manifest" href="/assets/site.webmanifest" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="ScriptSentry VAPT" />
   <meta property="og:title" content="ScriptSentry VAPT — Watch every line. Detect every risk. Test every surface." />
@@ -21,9 +21,9 @@
   <meta property="og:image" content="../assets/og-card.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: data: http://127.0.0.1:* http://localhost:* https:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none';" />
-  <link rel="stylesheet" href="../styles.css" />
-  <link rel="stylesheet" href="vapt.css" />
-  <script src="../config.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/vapt/vapt.css" />
+  <script src="/config.js"></script>
 </head>
 <body>
   <canvas id="particles" aria-hidden="true"></canvas>
@@ -34,7 +34,7 @@
 
   <header class="site-header" id="site-header">
     <div class="header-inner">
-      <a class="brand" href="../home/" aria-label="ScriptSentry home">
+      <a class="brand" href="/home/" aria-label="ScriptSentry home">
         <span class="mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" role="img" aria-hidden="true" focusable="false">
             <defs><linearGradient id="ssMark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee" /><stop offset="1" stop-color="#a78bfa" /></linearGradient></defs>
@@ -46,10 +46,10 @@
         <span class="brand-text"><span class="brand-name">ScriptSentry</span><span class="sub">VAPT Console</span></span>
       </a>
       <nav class="site-nav" id="site-nav" aria-label="Main">
-        <a href="./" class="is-active">Console</a>
-        <a href="../help/">Help</a>
-        <a href="../tool/">JS Analyzer</a>
-        <a href="../home/">Overview</a>
+        <a href="/vapt/" class="is-active">Console</a>
+        <a href="/help/">Help</a>
+        <a href="/tool/">JS Analyzer</a>
+        <a href="/home/">Overview</a>
       </nav>
       <div class="header-actions">
         <button class="engine-pill" id="engine-status" type="button" title="Local engine status">
@@ -77,8 +77,8 @@
           <span class="badge">Consolidated report</span>
         </div>
         <div class="hero-cta">
-          <a class="btn ghost" href="../help/">How it works &amp; help</a>
-          <a class="btn ghost" href="../tool/">JS-only analyzer</a>
+          <a class="btn ghost" href="/help/">How it works &amp; help</a>
+          <a class="btn ghost" href="/tool/">JS-only analyzer</a>
         </div>
       </div>
       <aside class="hero-signal" aria-label="What a report looks like">
@@ -103,12 +103,13 @@
       <div class="console vapt-console">
         <div class="console-head">
           <h2 class="console-title">New VAPT scan</h2>
-          <div class="vapt-legal" id="vapt-legal">
-            <label><input type="checkbox" id="auth-check" /> I have <b>written authorization</b> to test this target.</label>
-          </div>
         </div>
 
         <div class="vapt-form">
+          <div class="vapt-legal" id="vapt-legal">
+            <label><input type="checkbox" id="auth-check" />
+              <span>I have <b>written authorization</b> to test this target, and I accept responsibility for this scan.</span></label>
+          </div>
           <div class="vapt-field vapt-field--target">
             <label for="target-input">Target — URL or IP</label>
             <div class="vapt-target-row">
@@ -221,10 +222,10 @@
 
     <footer class="site-footer">
       <p>ScriptSentry VAPT runs <b>100% locally</b>. Only scan targets you own or have written authorization to test. Findings are triage signals — verify before acting.</p>
-      <p><a href="../help/">Help &amp; methodology</a> · <a href="../tool/">JS analyzer</a> · <a href="../home/">Overview</a></p>
+      <p><a href="/help/">Help &amp; methodology</a> · <a href="/tool/">JS analyzer</a> · <a href="/home/">Overview</a></p>
     </footer>
   </main>
 
-  <script src="app.js"></script>
+  <script src="/vapt/app.js"></script>
 </body>
 </html>

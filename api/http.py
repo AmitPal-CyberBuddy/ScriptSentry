@@ -32,6 +32,20 @@ class BaseHandler(SimpleHTTPRequestHandler):
             return
         print(f"[webui] {self.address_string()} {fmt % args}", flush=True)
 
+    def guess_type(self, path):
+        """Always attach a charset to text responses.
+
+        The stdlib guesses from ``mimetypes``, which returns ``text/html``
+        with no charset for .html/.css/.js. ``X-Content-Type-Options: nosniff``
+        then forbids the browser from sniffing, and it falls back to Latin-1 --
+        so every UTF-8 character the pages use (arrows, em dashes, middots)
+        renders as mojibake (``â†’``). The UI is UTF-8 by declaration; say so.
+        """
+        base = super().guess_type(path)
+        if isinstance(base, str) and base.startswith("text/") and "charset" not in base:
+            return base + "; charset=utf-8"
+        return base
+
     def end_headers(self):
         # These headers apply to static UI responses as well as API responses.
         self.send_header("X-Content-Type-Options", "nosniff")

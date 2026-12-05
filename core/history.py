@@ -175,8 +175,49 @@ def fingerprint(finding):
     return hashlib.sha1(raw.encode("utf-8", errors="replace")).hexdigest()
 
 
+def _vapt_rows(results):
+    """Rows for a consolidated VAPT report (a flat ``findings`` list).
+
+    The JS analyzer stores one document per file, so ``_finding_rows`` walks
+    ``{file: {"findings": [...]}}``. A VAPT report has no file dimension: it
+    is a single list with a ``phase`` per finding. Without this branch every
+    VAPT scan recorded zero findings -- history showed "0 finding(s)" and
+    diffing could never see a regression.
+    """
+    rows = []
+    findings = results.get("findings")
+    if not isinstance(findings, list):
+        return rows
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        entry = dict(finding)
+        entry.setdefault("file", entry.get("phase") or "vapt")
+        if isinstance(entry.get("evidence"), str):
+            # `fingerprint` reads source->sink pairs from list evidence; keep
+            # the text on `sink` so identity survives a re-run's byte jitter.
+            entry.setdefault("sink", entry["evidence"][:120])
+        rows.append((
+            fingerprint(entry),
+            {
+                "finding_id": str(entry.get("id") or "")[:120],
+                "severity": str(entry.get("severity") or "")[:12],
+                "confidence": str(entry.get("confidence") or "")[:12],
+                "title": str(entry.get("title") or "")[:200],
+                "file": str(entry.get("file") or "")[:200],
+                "detail": str(entry.get("evidence") or "")[:200],
+                "observation": 0,
+            },
+        ))
+        if len(rows) >= MAX_FINDINGS_PER_SCAN:
+            break
+    return rows
+
+
 def _finding_rows(results):
     """Flatten a raw results dict into (fingerprint, row) tuples."""
+    if isinstance(results.get("findings"), list):
+        return _vapt_rows(results)
     rows = []
     for key, document in results.items():
         if key.startswith("__") or not isinstance(document, dict):

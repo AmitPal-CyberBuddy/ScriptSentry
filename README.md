@@ -34,6 +34,20 @@ are documented in **[Help & methodology](/help/)** (source:
 [`webui/help/index.html`](webui/help/index.html)). The build plan lives in
 [`VAPT_PLAN.md`](VAPT_PLAN.md).
 
+### What it looks like
+
+| Console | Mid-scan |
+|---|---|
+| ![VAPT console](docs/screenshots/vapt-console.png) | ![Scan in progress](docs/screenshots/vapt-scanning.png) |
+
+| Consolidated report | Findings by severity |
+|---|---|
+| ![Report summary](docs/screenshots/vapt-results.png) | ![Vulnerability findings](docs/screenshots/vapt-findings.png) |
+
+Every screenshot is captured from the real UI by driving headless Chromium
+against a local demo target — no mockups. More in
+[`docs/screenshots/`](docs/screenshots/).
+
 ### VAPT scan types
 
 | Scan type | Phases | Use it when |
