@@ -303,10 +303,36 @@ def run_recon(target: str, profile: str = "balanced", cancel_check=None,
     tls_port = urlparse(url).port or 443
     tls = tls_inspection(host, tls_port)
     if url.startswith("https://") and not tls.get("tls"):
-        findings.append(_finding("tls_failure", f"TLS handshake failed on {tls_port}", "HIGH", "high",
-                                 tls.get("error", ""),
-                                 f"Fix TLS configuration; ensure a valid certificate on {tls_port}.",
-                                 "CWE-295", "A02:2021"))
+        # Two very different situations were collapsed into one HIGH finding:
+        #
+        #   * WRONG_VERSION_NUMBER / connection reset -> the port is not
+        #     speaking TLS. Scanning an HTTP port with an https:// URL lands
+        #     here. That is an operator mistake, not a target vulnerability,
+        #     and rating it HIGH with CWE-295 (improper certificate validation)
+        #     is a false positive -- the sort that destroys a report's
+        #     credibility on first read.
+        #   * anything else (expired/self-signed/incomplete chain) is a real
+        #     transport problem worth HIGH.
+        #
+        # Severity must describe the target, never the person holding the tool.
+        error = str(tls.get("error") or "")
+        scheme_mismatch = any(
+            marker in error
+            for marker in ("WRONG_VERSION_NUMBER", "wrong version number",
+                           "unknown protocol", "UNEXPECTED_EOF", "reset by peer")
+        )
+        if scheme_mismatch:
+            findings.append(_finding(
+                "tls_not_offered", f"No TLS service on port {tls_port}", "INFO", "high",
+                error or "The port answered, but not with TLS",
+                f"Use http:// for port {tls_port}, or point the scan at the HTTPS "
+                f"endpoint. Nothing here indicates a TLS weakness.",
+                "", ""))
+        else:
+            findings.append(_finding("tls_failure", f"TLS handshake failed on {tls_port}", "HIGH", "high",
+                                     error,
+                                     f"Fix TLS configuration; ensure a valid certificate on {tls_port}.",
+                                     "CWE-295", "A02:2021"))
     elif tls.get("tls"):
         days = (tls.get("cert") or {}).get("days_until_expiry")
         if days is not None and days < 30:

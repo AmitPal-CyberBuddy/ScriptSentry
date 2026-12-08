@@ -137,6 +137,34 @@ not a finding. Verify before you report.
 - No cloud calls: the engine listens on loopback by default and the UI talks to
   the local engine only.
 
+### Measured accuracy
+
+Claims like "it finds the vulnerabilities" are untestable, so the detectors are
+scored against targets whose ground truth is constructed in
+`tests/test_vapt_accuracy.py`:
+
+| Target | Planted flaws | Result |
+|---|---|---|
+| **Vulnerable** (8 flaws: missing CSP/XFO/nosniff/Referrer/Permissions, CORS `*`, cookie without HttpOnly, exposed `/.env`) | 8 | **8/8 found — 100% recall** |
+| **Hardened** (all 8 fixed) | 0 | **0 vulnerability findings — 0 false positives** |
+| **Catch-all** (200 for every path) | 0 | **0 findings** — content signatures reject the trap |
+| **Vulnerable, scanned twice** | — | **identical finding set and risk score** |
+
+Host-level observations (`open_port`, `server_disclosure`) are reported for the
+*correct* reason: a scan of `127.0.0.1` truthfully sees the machine's sshd and
+rpcbind listening. They are excluded from the precision count because they are
+facts about the host, not defects in the application under test — but they are
+still reported, because suppressing them would hide real exposure.
+
+These are regression tests, not a one-off measurement: breaking a detector
+(disabling the CSP check) fails the recall test, and removing the content
+signature from the file-exposure check fails the precision test. Accuracy that
+is not tested drifts.
+
+What this does *not* measure: detection of logic flaws, authentication bypass,
+or anything requiring state. The suite scores presence-of-misconfiguration
+checks, which is what the tool claims to do.
+
 ### Known limits (read before quoting a result)
 
 - **Single host per scan.** A bare IP or a URL, not a CIDR. Expanding a /24

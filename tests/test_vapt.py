@@ -487,6 +487,42 @@ class OriginTrustTest(unittest.TestCase):
         self.assertFalse(self.auth.is_allowed_origin("https://other.example"))
 
 
+class TlsSeverityAccuracyTest(unittest.TestCase):
+    """Severity must describe the target, never the operator's mistake.
+
+    Scanning an HTTP port with an https:// URL produced a HIGH `tls_failure`
+    citing CWE-295 (improper certificate validation). Nothing about the target
+    is wrong -- the URL scheme is. That is the kind of false positive that
+    discredits a report on first read.
+    """
+
+    def _recon(self, tls_state):
+        from core import recon
+        from unittest import mock
+        with mock.patch.object(recon, "dns_recon", return_value={"host": "e.com", "ips": ["93.184.216.34"]}), \
+                mock.patch.object(recon, "http_fingerprint", return_value={"status": 200}), \
+                mock.patch.object(recon, "tls_inspection", return_value=tls_state), \
+                mock.patch.object(recon, "port_scan", return_value={"open": []}):
+            return recon.run_recon("https://e.com", profile="fast")[1]
+
+    def test_a_non_tls_port_is_not_a_high_tls_failure(self):
+        findings = self._recon({"tls": None,
+                                "error": "[SSL: WRONG_VERSION_NUMBER] wrong version number"})
+        by_id = {f["id"]: f for f in findings}
+        self.assertNotIn("tls_failure", by_id,
+                         "a wrong scheme must not be reported as a TLS vulnerability")
+        self.assertIn("tls_not_offered", by_id)
+        self.assertEqual("INFO", by_id["tls_not_offered"]["severity"])
+        self.assertEqual("", by_id["tls_not_offered"]["cwe"],
+                         "CWE-295 does not apply to a port that speaks plain HTTP")
+
+    def test_a_genuine_handshake_problem_stays_high(self):
+        findings = self._recon({"tls": None, "error": "certificate verify failed: expired"})
+        by_id = {f["id"]: f for f in findings}
+        self.assertIn("tls_failure", by_id)
+        self.assertEqual("HIGH", by_id["tls_failure"]["severity"])
+
+
 class VaptCliProfileTest(unittest.TestCase):
     """--vapt must reject a JS-analyzer profile instead of silently degrading.
 
