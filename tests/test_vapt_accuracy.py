@@ -40,6 +40,11 @@ PLANTED = {
     "exposed /.env": "sensitive_file",
 }
 
+#: The fuzz phase runs its own ground truth: an autoindex directory next to a
+#: hard 404. Reported separately because it is discovered by the wordlist, not
+#: by the fixed-path checks.
+PLANTED_DIR = {"autoindex /backup": "dir_listing"}
+
 #: Truthful observations about the *host* rather than the application.
 HOST_LEVEL = {"open_port", "server_disclosure", "private_ip_exposed",
               "http_unreachable", "tls_not_offered", "tls_failure", "dns_failure"}
@@ -47,6 +52,16 @@ HOST_LEVEL = {"open_port", "server_disclosure", "private_ip_exposed",
 
 class _Vulnerable(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.rstrip("/") == "/backup":
+            body = (b"<html><head><title>Index of /backup</title></head>"
+                    b"<body><h1>Index of /backup</h1>"
+                    b"<pre><a href=\"dump.sql\">dump.sql</a></pre></body></html>")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/.env":
             body = b"DB_PASSWORD=hunter2\nAPI_KEY=abc123\n"
             self.send_response(200)
@@ -154,6 +169,17 @@ class AccuracyTest(unittest.TestCase):
         flagged = self._app_ids(report)
         self.assertEqual(set(), flagged,
                          f"false positives on a hardened target: {sorted(flagged)}")
+
+    def test_an_exposed_directory_index_is_reported_and_a_404_is_not(self):
+        """Autoindex is enumerable content, not just "a directory exists"."""
+        from core.fuzzer import fuzz_directories
+        hits, findings = fuzz_directories(f"http://127.0.0.1:{self.vulnerable}/",
+                                          wordlist=["backup", "nothing-here"],
+                                          max_requests=10)
+        ids = {f["id"] for f in findings}
+        self.assertIn(PLANTED_DIR["autoindex /backup"], ids,
+                      f"exposed index missed; findings were {sorted(ids)}")
+        self.assertEqual(["/backup"], [h["path"] for h in hits])
 
     def test_a_catch_all_target_is_not_reported_as_exposed_files(self):
         """200-on-everything must never become an exposure finding."""

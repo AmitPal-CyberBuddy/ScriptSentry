@@ -17,8 +17,28 @@ import threading
 import sys
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 os.environ.setdefault("SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS", "1")
+
+
+class _AutoindexHandler(BaseHTTPRequestHandler):
+    """Serves an Apache-style autoindex under /backup, 404 everywhere else."""
+
+    def do_GET(self):
+        if self.path.rstrip("/") == "/backup":
+            body = (b"<html><head><title>Index of /backup</title></head>"
+                    b"<body><h1>Index of /backup</h1></body></html>")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        self.send_error(404)
+
+    def log_message(self, *args):
+        pass
 
 from core import vapt_report, vapt_service  # noqa: E402
 
@@ -860,3 +880,209 @@ class VaptApiTest(_ServerMixin, unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReconCoverageTest(unittest.TestCase):
+    """A profile name must mean something measurable.
+
+    Two silent degradations lived here. ``thorough`` sliced a 26-entry port
+    list with a limit of 50, so the "most complete" profile was identical to
+    ``balanced`` and port 27017 was unreachable at *every* profile. And the
+    default profile's first 20 ports were the IANA numbers in list order, so
+    8080/8443/8000 -- the ports a web assessment is actually looking for --
+    were never probed unless the operator chose thorough. A scan can look
+    straight at a site on :8080 and report nothing while honestly claiming it
+    checked the host.
+    """
+
+    def test_every_profile_covers_the_web_ports(self):
+        from core import recon
+        web_ports = {80, 443, 8080, 8000, 8443}
+        for profile, count in recon.PORT_PROFILE_COUNT.items():
+            with self.subTest(profile=profile):
+                probed = set(recon.COMMON_PORTS[:count])
+                self.assertTrue(web_ports <= probed,
+                                f"{profile} cannot see {sorted(web_ports - probed)}")
+
+    def test_thorough_is_a_strict_superset_of_balanced(self):
+        from core import recon
+        fast = set(recon.COMMON_PORTS[:recon.PORT_PROFILE_COUNT["fast"]])
+        balanced = set(recon.COMMON_PORTS[:recon.PORT_PROFILE_COUNT["balanced"]])
+        thorough = set(recon.COMMON_PORTS[:recon.PORT_PROFILE_COUNT["thorough"]])
+        self.assertLess(fast, balanced, "fast is not a subset of balanced")
+        self.assertLess(balanced, thorough, "thorough must probe more than balanced")
+
+    def test_no_profile_claims_more_ports_than_exist(self):
+        from core import recon
+        for profile, count in recon.PORT_PROFILE_COUNT.items():
+            self.assertLessEqual(count, len(recon.COMMON_PORTS),
+                                 f"{profile} asks for {count} of {len(recon.COMMON_PORTS)}")
+
+    def test_every_scanned_port_has_a_service_name(self):
+        """'unknown' in a report means the operator learns nothing."""
+        from core import recon
+        unmapped = [p for p in recon.COMMON_PORTS if p not in recon.PORT_SERVICES]
+        self.assertEqual([], unmapped, f"ports with no service label: {unmapped}")
+
+
+class DnsReconTest(unittest.TestCase):
+    """DNS recon must report what the resolver said, not a guess.
+
+    The original implementation hardcoded ``records["MX"] = []`` (and TXT, NS,
+    CNAME) while carrying a comment saying the lookups needed a library. The
+    output was indistinguishable from a genuine negative answer, so a report
+    read "MX: none" for domains with working mail. That is worse than not
+    supporting the record at all.
+    """
+
+    def test_real_mx_records_are_returned(self):
+        from core import recon
+        result = recon.dns_recon("gmail.com")
+        self.assertTrue(result["records"]["MX"],
+                        "a mail-serving domain reported no MX records")
+        self.assertTrue(any("gmail" in mx for mx in result["records"]["MX"]))
+
+    def test_real_ns_and_txt_records_are_returned(self):
+        from core import recon
+        result = recon.dns_recon("example.com")
+        self.assertTrue(result["records"]["NS"], "no NS records resolved")
+        self.assertTrue(result["records"]["TXT"], "no TXT records resolved")
+
+    def test_a_or_aaaa_addresses_are_correctly_separated(self):
+        from core import recon
+        result = recon.dns_recon("example.com")
+        for address in result["records"]["A"]:
+            self.assertNotIn(":", address, "an IPv6 address was filed under A")
+        for address in result["records"]["AAAA"]:
+            self.assertIn(":", address, "an IPv4 address was filed under AAAA")
+
+    def test_a_failed_lookup_is_not_reported_as_an_empty_answer(self):
+        """'could not ask' and 'there are none' must be distinguishable."""
+        from unittest import mock
+        from core import recon
+        result = recon.dns_recon("example.com")
+        with mock.patch.object(recon, "_dns_query", side_effect=OSError("no route")):
+            failed = recon.dns_recon("example.com")
+        self.assertTrue(failed["unavailable"], "a failed lookup was silently empty")
+        for record_type in failed["unavailable"]:
+            self.assertEqual([], failed["records"][record_type])
+        # ...while a domain that really has no such record is not marked failed.
+        self.assertNotIn("TXT", result["unavailable"])
+
+
+class FuzzProfileTest(unittest.TestCase):
+    """Profile depth must be real, and a longer list must never find less.
+
+    ``thorough`` used to be built on the same wordlist as ``balanced`` while
+    carrying a larger request cap, so it could not discover anything the cheap
+    profile could not. Worse, the cap truncated the *list* rather than bounding
+    the work: a longer wordlist shared one budget, so "thorough" covered fewer
+    words than "balanced" and could miss paths the weakest profile found.
+    """
+
+    def test_the_wordlists_are_order_preserving_unique(self):
+        from core import fuzzer
+        for name in ("DIR_WORDLIST_SMALL", "DIR_WORDLIST_MEDIUM", "DIR_WORDLIST_LARGE"):
+            words = getattr(fuzzer, name)
+            self.assertEqual(len(words), len(set(words)),
+                             f"{name} has duplicate paths (wasted requests)")
+
+    def test_thorough_discovers_more_than_balanced(self):
+        from core import fuzzer
+        self.assertGreater(len(set(fuzzer.DIR_WORDLIST_LARGE)),
+                           len(set(fuzzer.DIR_WORDLIST_MEDIUM)))
+
+    def test_a_cap_bounds_work_without_silently_reordering_coverage(self):
+        from core import fuzzer
+        words = fuzzer.DIR_WORDLIST_LARGE
+        capped = fuzzer.cap_moves_work_not_results(words, 25)
+        self.assertEqual(words[:25], capped,
+                         "capping must keep a deterministic, explainable prefix")
+        self.assertEqual(words, fuzzer.cap_moves_work_not_results(words, len(words)))
+
+    def test_tiers_are_nested_supersets(self):
+        from core import fuzzer
+        small = set(fuzzer.DIR_WORDLIST_SMALL)
+        medium = set(fuzzer.DIR_WORDLIST_MEDIUM)
+        large = set(fuzzer.DIR_WORDLIST_LARGE)
+        self.assertTrue(small <= medium <= large,
+                        "a lower tier has a path the higher tier lacks")
+
+    def test_request_caps_exist_for_every_profile(self):
+        from core import fuzzer
+        for profile in ("fast", "balanced", "thorough"):
+            self.assertIn(profile, fuzzer.DIR_WORDLIST_CAPS)
+
+
+class DirectoryListingTest(unittest.TestCase):
+    """Autoindex pages are a real finding, and the check was never written.
+
+    The build plan advertised "directory listing" detection; no code
+    implemented it, so an exposed index was reported at most as "directory
+    found" with no statement that its contents were enumerable.
+    """
+
+    def test_apache_and_nginx_autoindex_pages_are_recognised(self):
+        from core.fuzzer import looks_like_directory_listing
+        cases = [
+            "<html><head><title>Index of /backup</title></head><body></body></html>",
+            "<html><head><title>Index of /log/</title></head>"
+            "<body><pre><a href=\"../\">../</a></pre></body></html>",
+            "<html><head><title>index of /private/</title></head></html>",
+        ]
+        for body in cases:
+            with self.subTest(body=body[:40]):
+                self.assertTrue(looks_like_directory_listing(body))
+
+    def test_prose_and_normal_pages_do_not_match(self):
+        from core.fuzzer import looks_like_directory_listing
+        for body in ("<p>This is an index of / articles about testing.</p>",
+                     "<html><body><h1>Welcome</h1></body></html>",
+                     ""):
+            with self.subTest(body=body[:40]):
+                self.assertFalse(looks_like_directory_listing(body))
+
+    def test_the_finding_carries_real_evidence_and_a_cwe(self):
+        from core import fuzzer
+        server = ThreadingHTTPServer(("127.0.0.1", 0), _AutoindexHandler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with mock.patch.dict(os.environ, {"SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS": "1"}):
+            _hits, findings = fuzzer.fuzz_directories(
+                f"http://127.0.0.1:{server.server_address[1]}/",
+                wordlist=["backup"], max_requests=5)
+        listing = [f for f in findings if f["id"] == "dir_listing"]
+        self.assertEqual(1, len(listing), f"findings were {findings}")
+        self.assertEqual("CWE-548", listing[0]["cwe"])
+        self.assertIn("/backup", listing[0]["evidence"])
+
+
+class DocumentedNumbersTest(unittest.TestCase):
+    """Numbers written in prose must match the numbers in code.
+
+    The operator docs state the port budget per profile. When the list changed
+    from 10/20/50 to 7/14/27 the prose was one edit away from lying, and a
+    reader has no way to check. This test is that check.
+    """
+
+    def _docs(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "docs", "VAPT.md")
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+
+    def test_the_documented_port_budget_matches_the_code(self):
+        from core import recon
+        docs = self._docs()
+        counts = recon.PORT_PROFILE_COUNT
+        expected = f"{counts['fast']} ports, `balanced` {counts['balanced']}, `thorough` {counts['thorough']}"
+        self.assertIn(expected, docs,
+                      "docs/VAPT.md no longer states the real per-profile port budget")
+
+    def test_the_documented_accuracy_count_matches_the_planted_set(self):
+        import tests.test_vapt_accuracy as accuracy
+        docs = self._docs()
+        planted = len(accuracy.PLANTED) + len(accuracy.PLANTED_DIR)
+        self.assertIn(f"| {planted} | **{planted}/{planted} found", docs,
+                      "the measured-accuracy table disagrees with the planted flaw set")

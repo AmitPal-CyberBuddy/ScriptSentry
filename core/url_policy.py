@@ -33,6 +33,30 @@ _UNSAFE_HOSTNAMES = {
     "metadata",
 }
 
+#: Cloud instance-metadata endpoints. These are *never* a legitimate scanning
+#: target: reaching them returns the host's own IAM credentials, and the
+#: operator's authorization covers an application, not the platform it runs on.
+#:
+#: They were reachable through the private-target override, which is the flag
+#: a tester sets in order to scan an internal lab host -- so the one workflow
+#: that is supposed to be safe in that mode was the credential-exfiltration
+#: one. On this very project a scan of ``169.254.169.254`` with the override set
+#: returned the Firecracker API banner. The override relaxes "is this address
+#: private?", never "is this the metadata service?".
+_METADATA_ADDRESSES = {
+    "169.254.169.254",     # AWS / GCP / Azure / OpenStack IMDS
+    "169.254.170.2",       # AWS ECS task metadata
+    "100.100.100.200",     # Alibaba Cloud
+    "fd00:ec2::254",       # AWS IMDS over IPv6
+}
+
+
+def _is_metadata_address(value: str) -> bool:
+    host = (value or "").strip().strip("[]").rstrip(".").lower()
+    if host in _METADATA_ADDRESSES:
+        return True
+    return host == "metadata.google.internal" or host == "metadata"
+
 
 def _private_targets_allowed() -> bool:
     """True when the explicit development override is set.
@@ -72,6 +96,38 @@ def _resolved_addresses(hostname: str) -> Iterable[str]:
     return {info[4][0] for info in infos if info and info[4]}
 
 
+def is_safe_destination(host: str) -> tuple[bool, str]:
+    """True when a *bare host* is an allowed network destination.
+
+    ``validate_public_url`` guards HTTP requests; the port and TLS phases open
+    raw sockets and therefore never pass through it. That asymmetry was a real
+    hole: ``http://169.254.169.254`` was refused by the HTTP layer, but the
+    port scan happily connected to it and read the cloud metadata service's
+    banner. Every outbound socket in the engine has to clear the same
+    boundary, not merely the ones that speak HTTP.
+
+    Returns ``(ok, reason)`` in the same shape as ``validate_public_url`` so
+    callers can report a skip the same way they report an error.
+    """
+    name = (host or "").strip().rstrip(".").lower()
+    if not name:
+        return False, "No host to connect to"
+    name = name.strip("[]")
+    if _is_metadata_address(name):
+        return False, "Cloud instance-metadata endpoints are never scanned"
+    if _private_targets_allowed():
+        return True, ""
+    if name in _UNSAFE_HOSTNAMES:
+        return False, "Local and reserved network destinations are not allowed"
+    if _unsafe_ip(name):
+        return False, "Local and reserved network destinations are not allowed"
+    if _is_ip_literal(name):
+        return True, ""
+    if any(_unsafe_ip(address) for address in _resolved_addresses(name)):
+        return False, "The target resolves to a local or reserved network"
+    return True, ""
+
+
 def validate_public_url(url: str, *, resolve: bool = True, allowed_schemes=("http", "https")) -> tuple[bool, str]:
     """Validate a crawler URL and reject local/reserved network destinations.
 
@@ -91,6 +147,13 @@ def validate_public_url(url: str, *, resolve: bool = True, allowed_schemes=("htt
     if parsed.username or parsed.password:
         return False, "URLs containing credentials are not allowed"
     hostname = parsed.hostname.rstrip(".").lower()
+    # The metadata carve-out comes *before* the override: an authorized test of
+    # an internal application must still not be able to read the platform's
+    # IAM credentials. This is a credential-exfiltration boundary, not a
+    # politeness rule, so it is not something a lab flag should be able to
+    # switch off.
+    if _is_metadata_address(hostname):
+        return False, "Cloud instance-metadata endpoints are never scanned"
     # The explicit development override relaxes only the *destination* checks
     # (private/reserved IPs and local hostnames).  Scheme, hostname and
     # credential rules stay enforced so the override cannot turn the crawler

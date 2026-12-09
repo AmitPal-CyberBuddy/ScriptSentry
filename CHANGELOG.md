@@ -21,13 +21,15 @@ engine now runs a four-phase assessment against one authorized target:
 
 - **Phase 1 — recon** (`core/recon.py`): DNS resolution and reverse lookup,
   HTTP + technology fingerprinting, TLS certificate/protocol inspection, and a
-  bounded TCP port scan (10/20/50 ports by profile).
+  bounded TCP port scan (7/14/27 ports by profile, web ports first) with a
+  protocol-aware banner grab.
 - **Phase 2 — web vulnerability checks** (`core/vuln_scanner.py`): security
   headers, cookie flags, permissive CORS, clickjacking, open redirects,
   reflected XSS, error-based SQL injection signatures, exposed sensitive files,
   and dangerous HTTP methods. Every finding carries a CWE and OWASP mapping.
-- **Phase 3 — fuzzing** (`core/fuzzer.py`): directory bruteforce, parameter
-  discovery, and robots.txt/sitemap content discovery, capped per profile
+- **Phase 3 — fuzzing** (`core/fuzzer.py`): directory bruteforce with an
+  autoindex detector, parameter discovery, and robots.txt/sitemap content
+  discovery, capped per profile
   (200/500/1000 requests) and cancellable at every step.
 - **Phase 4 — consolidated report** (`core/vapt_report.py`): deduplicated
   findings, an explainable 0-100 risk score with a per-severity breakdown, an

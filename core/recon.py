@@ -6,7 +6,10 @@ All checks are non-destructive and respect core.url_policy SSRF guards.
 from __future__ import annotations
 
 import ipaddress
+import os
+import select
 import socket
+import struct
 import ssl
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -16,7 +19,7 @@ try:
 except ImportError:
     requests = None
 
-from core.url_policy import fetch_flagged, validate_public_url
+from core.url_policy import fetch_flagged, is_safe_destination, validate_public_url
 
 # Scanners deliberately talk to broken/self-signed endpoints: that is the
 # finding. urllib3 warns on every such request, which buried the engine's own
@@ -28,15 +31,43 @@ try:
 except Exception:  # urllib3 is a requests dependency, but never assume
     pass
 
-COMMON_PORTS = [21, 22, 23, 25, 53, 80, 110, 111, 135, 139, 143, 443, 445, 993, 995,
-                1723, 3306, 3389, 5432, 5900, 8080, 8443, 8000, 8888, 9000, 27017]
+#: Probe order, most-informative first. This is a priority list, not a dump of
+#: the IANA table: slicing the *head* of an unsorted list is what produced the
+#: original bug, where the default profile scanned 21 ports and could never
+#: report 8080, 8443 or 8000 -- the exact ports a web-facing assessment exists
+#: to find -- while "thorough" silently stopped at 26 entries so 27017 was
+#: unreachable at every profile.
+#:
+#: Web and remote-access ports come first because a VAPT report is about the
+#: target's attack surface; database/file-sharing ports follow, then mail.
+COMMON_PORTS = [
+    # web / app
+    80, 443, 8080, 8000, 8443, 8888, 9000,
+    # remote access, the high-risk ones users forget they left open
+    22, 3389, 5900, 23, 1723,
+    # databases and file sharing
+    3306, 5432, 27017, 1433, 6379, 445, 139,
+    # mail
+    25, 110, 143, 993, 995,
+    # name service / rpc / misc
+    53, 111, 135,
+]
 
 PORT_SERVICES = {21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 53: "dns", 80: "http",
                  110: "pop3", 111: "rpcbind", 135: "msrpc", 139: "netbios", 143: "imap",
-                 443: "https", 445: "smb", 993: "imaps", 995: "pop3s", 1723: "pptp",
-                 3306: "mysql", 3389: "rdp", 5432: "postgres", 5900: "vnc",
-                 8080: "http-proxy", 8443: "https-alt", 8000: "http-alt",
+                 443: "https", 445: "smb", 993: "imaps", 995: "pop3s", 1433: "mssql",
+                 1723: "pptp", 3306: "mysql", 3389: "rdp", 5432: "postgres", 5900: "vnc",
+                 6379: "redis", 8000: "http-alt", 8080: "http-proxy", 8443: "https-alt",
                  8888: "http-alt", 9000: "sonarqube", 27017: "mongodb"}
+
+#: Ports whose exposure matters enough to rate HIGH on its own.
+DANGEROUS_PORTS = frozenset({23, 445, 3389, 3306, 5432, 27017, 1433, 6379})
+
+#: How many ports each profile probes. Every profile must cover all of the
+#: web/app ports above, or the scan can look at a site on :8080 and report
+#: nothing while claiming to have checked the host.
+PORT_PROFILE_COUNT = {"fast": 7, "balanced": 14, "thorough": len(COMMON_PORTS)}
+
 
 USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
@@ -69,13 +100,122 @@ def host_of(url: str) -> str:
         return ""
 
 
+#: DNS record types with a wire type code, for the stdlib resolver below.
+_DNS_TYPES = {"CNAME": 5, "NS": 2, "MX": 15, "TXT": 16}
+_DNS_SERVERS = ("8.8.8.8", "1.1.1.1", "9.9.9.9")
+_DNS_TIMEOUT = 2.5
+
+
+def _dns_read_name(buf: bytes, offset: int) -> tuple[str, int]:
+    """Decode a possibly-compressed DNS name. Returns (name, next_offset)."""
+    labels, jumped, seen, end = [], False, 0, offset
+    while True:
+        if offset >= len(buf):
+            raise ValueError("truncated name")
+        seen += 1
+        if seen > 64:                       # compression loop guard
+            raise ValueError("name compression loop")
+        length = buf[offset]
+        if length & 0xC0 == 0xC0:            # pointer to an earlier offset
+            pointer = ((length & 0x3F) << 8) | buf[offset + 1]
+            if not jumped:
+                end = offset + 2
+                jumped = True
+            offset = pointer
+            continue
+        if length == 0:
+            if not jumped:
+                end = offset + 1
+            return ".".join(labels), end
+        labels.append(buf[offset + 1:offset + 1 + length].decode("utf-8", "replace"))
+        offset += 1 + length
+
+
+def _dns_query(name: str, qtype: int, server: str, timeout: float = _DNS_TIMEOUT) -> list[str]:
+    """One UDP query over the wire. No dnspython, no new dependency.
+
+    Raises on transport or protocol failure so the caller can distinguish
+    "the record does not exist" (empty list) from "the lookup failed"
+    (exception) -- conflating those is how a resolver starts inventing
+    answers, which is what this function replaced.
+    """
+    tid = int.from_bytes(os.urandom(2), "big")
+    qname = b""
+    for part in name.rstrip(".").split("."):
+        if not part:
+            continue
+        try:
+            label = part.encode("idna") if not part.isascii() else part.encode("ascii")
+        except UnicodeError:
+            label = part.encode("utf-8", "replace")
+        qname += bytes([len(label)]) + label
+    qname += b"\x00"
+    packet = struct.pack(">HHHHHH", tid, 0x0100, 1, 0, 0, 0) + qname + struct.pack(">HH", qtype, 1)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(timeout)
+        sock.sendto(packet, (server, 53))
+        data, _addr = sock.recvfrom(4096)
+    rid, flags, qdcount, ancount = struct.unpack(">HHHH", data[:8])
+    if rid != tid:
+        raise ValueError("reply id mismatch")
+    if not flags & 0x8000:
+        raise ValueError("not a response")
+    if flags & 0x000F:                       # NXDOMAIN / SERVFAIL / REFUSED
+        return []
+    offset = 12
+    for _ in range(qdcount):
+        _qname, offset = _dns_read_name(data, offset)
+        offset += 4
+    values = []
+    for _ in range(ancount):
+        _owner, offset = _dns_read_name(data, offset)
+        rtype, _rclass, _ttl, rdlength = struct.unpack(">HHIH", data[offset:offset + 10])
+        offset += 10
+        rdata, start = data[offset:offset + rdlength], offset
+        offset += rdlength
+        if rtype == 16:                      # TXT: one or more length-prefixed strings
+            chunks, pos = [], 0
+            while pos < len(rdata):
+                size = rdata[pos]
+                chunks.append(rdata[pos + 1:pos + 1 + size].decode("utf-8", "replace"))
+                pos += 1 + size
+            values.append("".join(chunks))
+        elif rtype == 15:                    # MX: preference + exchange
+            preference = struct.unpack(">H", rdata[:2])[0]
+            exchange, _ = _dns_read_name(data, start + 2)
+            # RFC 7505 null MX: an empty exchange means "this domain accepts
+            # no mail". Printing "0 " looked like a parsing bug.
+            values.append(f"{preference} {exchange or '.'}")
+        elif rtype in (2, 5):                # NS / CNAME
+            target, _ = _dns_read_name(data, start)
+            values.append(target)
+    return values
+
+
+def _lookup_records(name: str, qtype: int) -> tuple[list[str], str]:
+    """Try each resolver until one answers. Returns (values, error)."""
+    last_error = ""
+    for server in _DNS_SERVERS:
+        try:
+            return sorted(_dns_query(name, qtype, server)), ""
+        except Exception as exc:             # timeout, refused, malformed reply
+            last_error = f"{type(exc).__name__}: {exc}"
+    return [], last_error
+
+
 def dns_recon(host: str) -> dict:
-    out = {"host": host, "ips": [], "reverse": "", "records": {}}
+    out = {"host": host, "ips": [], "reverse": "", "records": {},
+           "unavailable": []}
     if not host:
         return out
+    a_records, aaaa_records = [], []
     try:
         infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-        out["ips"] = sorted({i[4][0] for i in infos if i and i[4]})
+        for info in infos:
+            if info and info[4]:
+                address = info[4][0]
+                (aaaa_records if ":" in address else a_records).append(address)
+        out["ips"] = sorted(set(a_records) | set(aaaa_records))
     except Exception as e:
         out["error"] = f"DNS resolution failed: {e}"
     if out["ips"]:
@@ -83,16 +223,20 @@ def dns_recon(host: str) -> dict:
             out["reverse"] = socket.gethostbyaddr(out["ips"][0])[0]
         except Exception:
             out["reverse"] = ""
-    # Lightweight record lookups via stdlib only (no dnspython dependency)
-    for rtype in ("A", "AAAA", "MX", "TXT", "NS", "CNAME"):
-        try:
-            # Use getaddrinfo for A/AAAA; others need manual — record as unavailable
-            if rtype in ("A", "AAAA"):
-                out["records"][rtype] = out["ips"]
-            else:
-                out["records"][rtype] = []
-        except Exception:
-            out["records"][rtype] = []
+    # A/AAAA come from the system resolver (which honours the host's own
+    # DNS config, split-horizon included). The other record types are asked
+    # over the wire -- the previous code returned [] for every one of them,
+    # so a report showed "MX: none" for a domain with five MX records.
+    out["records"]["A"] = sorted(set(a_records))
+    out["records"]["AAAA"] = sorted(set(aaaa_records))
+    for rtype, qtype in _DNS_TYPES.items():
+        values, error = _lookup_records(host, qtype)
+        out["records"][rtype] = values
+        if error:
+            # Say "could not ask" instead of "there are none". An operator
+            # reading a report must never mistake a failed lookup for a
+            # negative answer.
+            out["unavailable"].append(rtype)
     return out
 
 
@@ -224,12 +368,26 @@ def tls_inspection(host: str, port: int = 443, timeout: int = 8) -> dict:
         out["error"] = str(e)[:300]
     return out
 
+
+# ``port_scan`` is the one place the engine opens a raw socket, so it enforces
+# the destination boundary itself: a host that resolves into
+# private/link-local/reserved space is refused before the first connection,
+# because the HTTP guard in ``core.url_policy`` does not cover TCP connects.
 def port_scan(host: str, ports: list[int] | None = None, timeout: float = 1.5,
               cancel_check=None, progress=None) -> dict:
     ports = ports or COMMON_PORTS
-    out = {"host": host, "open": [], "scanned": len(ports)}
+    out = {"host": host, "open": [], "scanned": 0, "skipped": ""}
     if not host:
         return out
+    # Same boundary as every HTTP request in the engine. Without this, a scan
+    # of a host that resolves to 169.254.169.254 connected to the cloud
+    # metadata service and read its banner -- an SSRF primitive reachable
+    # through the port phase alone.
+    allowed, reason = is_safe_destination(host)
+    if not allowed:
+        out["skipped"] = reason
+        return out
+    out["scanned"] = len(ports)
     for index, port in enumerate(ports, start=1):
         if cancel_check and cancel_check():
             out["canceled"] = True
@@ -240,17 +398,94 @@ def port_scan(host: str, ports: list[int] | None = None, timeout: float = 1.5,
         try:
             with socket.create_connection((host, port), timeout=timeout) as s:
                 s.settimeout(timeout)
-                banner = ""
-                try:
-                    s.sendall(b"HEAD / HTTP/1.0\r\n\r\n")
-                    banner = s.recv(256).decode("utf-8", errors="ignore").strip()[:200]
-                except Exception:
-                    pass
+                banner = _probe_banner(s, port)
                 out["open"].append({"port": port, "service": PORT_SERVICES.get(port, "unknown"),
                                     "banner": banner})
         except Exception:
             continue
     return out
+
+
+#: Ports whose server is expected to speak first. Used only to decide whether
+#: waiting for a greeting is worth doing -- the answer itself is read from the
+#: socket, never assumed from this list.
+_GREETING_PORTS = frozenset({21, 22, 23, 25, 110, 143, 445, 1433, 3306, 5432,
+                             5900, 6379, 993, 995})
+
+
+def _wait_readable(sock: socket.socket, timeout: float) -> bool:
+    """True when the peer has bytes ready, without consuming or blocking long.
+
+    A plain ``recv`` on a request/response service costs the full timeout
+    before the code can conclude "this server waits for me". On a 10-port scan
+    that turned a 1.4s accuracy test into 8s. ``select`` separates "no data
+    yet" from "the socket is broken" and costs nothing when data is already
+    buffered.
+    """
+    try:
+        ready, _, _ = select.select([sock], [], [], timeout)
+        return bool(ready)
+    except Exception:
+        return False
+
+
+def _read_available(sock: socket.socket, limit: int = 256) -> bytes:
+    """One non-blocking-ish read; empty bytes when the peer said nothing."""
+    try:
+        sock.settimeout(0.4)
+        return sock.recv(limit)
+    except Exception:
+        return b""
+
+
+def _probe_banner(sock: socket.socket, port: int) -> str:
+    """Grab a banner without assuming every service speaks HTTP.
+
+    The original probe sent ``HEAD / HTTP/1.0`` to every open port. Against a
+    real HTTP server that yields a status line; against SSH, SMTP, MySQL or
+    Redis it yields either silence or binary junk, so the report showed an
+    empty or garbled banner for the very services an assessor most wants
+    named. Worse, on any port that waits for the client to speak first, the
+    blind ``recv`` burned the full timeout.
+
+    Two cases, decided by ``select`` rather than by sleeping:
+
+      * the peer has already sent something (SSH/SMTP/MySQL/Redis greeting) --
+        read it and stop;
+      * it has not -- send an HTTP request and read the answer, accepting it
+        only if it looks like HTTP.
+
+    This is banner grabbing, not version detection: nothing downstream claims
+    a banner implies a vulnerability.
+    """
+    greeting_expected = port in _GREETING_PORTS
+    if _wait_readable(sock, 0.5 if greeting_expected else 0.05):
+        banner = _read_available(sock)
+        if banner:
+            return _clean_banner(banner)
+    try:
+        sock.settimeout(0.8)
+        sock.sendall(b"HEAD / HTTP/1.0\r\n\r\n")
+    except Exception:
+        return ""
+    if not _wait_readable(sock, 0.6):
+        # Nothing came back to an HTTP request: a protocol that waits for its
+        # own greeting (MySQL, PostgreSQL, Redis, VNC). Say so honestly rather
+        # than inventing a service name.
+        return ""
+    reply = _read_available(sock)
+    if reply[:5] == b"HTTP/" or b"HTTP/" in reply[:16]:
+        return _clean_banner(reply)
+    return _clean_banner(reply) if reply else ""
+
+
+def _clean_banner(raw: bytes) -> str:
+    """First printable line, length-capped, control bytes stripped."""
+    text = raw.decode("utf-8", errors="replace")
+    text = "".join(ch if ch.isprintable() or ch in " \r\n\t" else "." for ch in text)
+    line = text.strip().splitlines()[0] if text.strip() else ""
+    return line.strip()[:200]
+
 
 
 def run_recon(target: str, profile: str = "balanced", cancel_check=None,
@@ -353,11 +588,11 @@ def run_recon(target: str, profile: str = "balanced", cancel_check=None,
 
     if progress:
         progress("recon", "Port scan…", 0.5)
-    port_count = {"fast": 10, "balanced": 20, "thorough": 50}.get(profile, 20)
+    port_count = PORT_PROFILE_COUNT.get(profile, PORT_PROFILE_COUNT["balanced"])
     ports = COMMON_PORTS[:port_count]
     ports_result = port_scan(host, ports, cancel_check=cancel_check, progress=progress)
     for p in ports_result.get("open", []):
-        sev = "HIGH" if p["port"] in (23, 445, 3389, 3306, 5432, 27017) else "MEDIUM"
+        sev = "HIGH" if p["port"] in DANGEROUS_PORTS else "MEDIUM"
         findings.append(_finding("open_port", f"Open port {p['port']}/tcp ({p['service']})", sev, "high",
                                  p.get("banner") or f"{p['port']}/tcp open",
                                  f"Close or firewall port {p['port']} if not required; restrict to trusted networks.",

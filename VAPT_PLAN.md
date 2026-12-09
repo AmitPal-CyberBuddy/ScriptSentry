@@ -69,7 +69,7 @@ recon.py  vuln_scanner  fuzzer.py  analyzer_service.py (existing JS engine)
 - DNS resolution (A/AAAA/CNAME/MX/TXT/NS), reverse DNS
 - HTTP headers + server/tech fingerprint (Server, X-Powered-By, cookies, meta)
 - TLS inspection (cert expiry, issuer, protocol, cipher, self-signed, weak TLS)
-- Open ports (top 20 common ports via socket connect, banner grab, service guess)
+- Open ports (priority list, 7/14/27 by profile, protocol-aware banner grab, service guess)
 - Subdomain hint (crt.sh optional, bounded; skip if offline)
 - Output: structured dict, findings mapped to severity/confidence
 
@@ -207,7 +207,7 @@ docs/VAPT.md                  NEW — methodology (operator-facing)
 
 - HTTP-level checks only: no authenticated crawling, no JS-rendered crawling
   beyond the existing engine's runtime evidence, no exploitation.
-- Port scan is a bounded TCP connect list (10/20/50 ports), not a full sweep.
+- Port scan is a bounded TCP connect list (7/14/27 ports, web first), not a full sweep.
 - `check_sensitive_files` requires a content signature, so a *custom*-named
   exposed config file will not be flagged; that is the intended trade.
 - VAPT history uses the shared SQLite store (`mode=vapt`); per-finding diffing

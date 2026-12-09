@@ -531,7 +531,7 @@ keeps stays on the machine where the engine runs. Here is the full story:
 | Variable | Default | Purpose |
 |---|---|---|
 | `SCRIPTSENTRY_API_TOKEN` | random per process | Fixed pairing token (useful for scripted/demo runs) |
-| `SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS` | off | Permit scanning private/reserved addresses (lab use) |
+| `SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS` | off | Permit scanning private/reserved addresses (lab use). Cloud metadata endpoints (169.254.169.254, 169.254.170.2, 100.100.100.200, fd00:ec2::254) stay blocked in every mode |
 | `SCRIPTSENTRY_ALLOWED_ORIGINS` | empty | Exact extra browser origins allowed to call the API |
 | `SCRIPTSENTRY_HOST` / `PORT` | `127.0.0.1` / `8000` | Default bind address and port |
 | `SCRIPTSENTRY_DEMO` | off | **Demo mode**: `/api/health` publishes the pairing token so a browser console can pair itself. Never enable on a shared machine. |

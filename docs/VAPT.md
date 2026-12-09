@@ -145,10 +145,15 @@ scored against targets whose ground truth is constructed in
 
 | Target | Planted flaws | Result |
 |---|---|---|
-| **Vulnerable** (8 flaws: missing CSP/XFO/nosniff/Referrer/Permissions, CORS `*`, cookie without HttpOnly, exposed `/.env`) | 8 | **8/8 found — 100% recall** |
-| **Hardened** (all 8 fixed) | 0 | **0 vulnerability findings — 0 false positives** |
+| **Vulnerable** (missing CSP/XFO/nosniff/Referrer/Permissions, CORS `*`, cookie without HttpOnly, exposed `/.env`, exposed autoindex `/backup`) | 9 | **9/9 found — 100% recall** |
+| **Hardened** (all 9 fixed) | 0 | **0 vulnerability findings — 0 false positives** |
 | **Catch-all** (200 for every path) | 0 | **0 findings** — content signatures reject the trap |
 | **Vulnerable, scanned twice** | — | **identical finding set and risk score** |
+
+Directory autoindex is scored as a planted flaw because it is enumerable
+content, not merely a path that exists: the check requires an actual
+`<title>Index of /…</title>` body, so a page that mentions the phrase in prose
+does not match.
 
 Host-level observations (`open_port`, `server_disclosure`) are reported for the
 *correct* reason: a scan of `127.0.0.1` truthfully sees the machine's sshd and
@@ -185,6 +190,22 @@ checks, which is what the tool claims to do.
   the server already sends.
 - **Pacing is per process and per host.** Two concurrent scans against the same
   host each honour their own limit; the aggregate is the sum.
+- **The port scan covers a priority list, not the full 65,535.** `fast` probes
+  7 ports, `balanced` 14, `thorough` 27. Every profile covers the common
+  web/app ports (80, 443, 8000, 8080, 8443) — a scan must be able to see a
+  site on :8080 — but a service on an unusual port will not be found. Use a
+  dedicated port scanner for full-range coverage.
+- **Banners are grabbed, not verified.** A banner that says `OpenSSH_9.2p1`
+  means that string came back on that socket. It is not a version-accuracy
+  claim and no CVE is matched against it.
+- **DNS record lookups use the public resolvers** (8.8.8.8 / 1.1.1.1 / 9.9.9.9)
+  for MX/TXT/NS/CNAME, while A/AAAA use the system resolver. On a split-horizon
+  network the two can legitimately disagree; the report marks a record type as
+  `unavailable` rather than empty when no resolver answers.
+- **Port and TLS checks refuse private, loopback, link-local and reserved
+  destinations** unless `SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1` is set. This is
+  the same boundary the HTTP checks have always enforced — raw sockets do not
+  go around it. Scanning `127.0.0.1` requires the override.
 
 ## 5. Safety controls in the code
 
@@ -274,6 +295,15 @@ re-validates each hop and pins the resolved IP. Two layers:
    are relaxed so you can scan your own network, but a redirect that *changes
    host* is still refused for attribution: the scanner returns an error
    instead of a finding, so evidence is never filed against the wrong asset.
+3. **Never relaxed: cloud metadata.** `169.254.169.254` (AWS/GCP/Azure,
+   OpenStack), `169.254.170.2` (ECS task metadata), `100.100.100.200`
+   (Alibaba) and `fd00:ec2::254` are refused in *both* modes, for HTTP and for
+   the port/TLS sockets. Reaching an application is authorized; reading the
+   platform's IAM credentials underneath it is not, and a lab flag must not
+   be able to widen that. Before this carve-out existed, setting the override
+   and scanning the metadata address returned the host's Firecracker API
+   banner — the one workflow meant to be safe in lab mode was the
+   credential-exposure one.
 
 This was a real bug, not a hypothetical: the VAPT scanners originally validated
 the first URL and then called `requests.get(..., allow_redirects=True)`. Four

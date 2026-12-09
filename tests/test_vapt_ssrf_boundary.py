@@ -19,13 +19,31 @@ validate it. A transport that quietly ignored redirects would let the buggy
 code look correct.
 """
 import os
+import socket
+import socketserver
 import sys
+import threading
+import time
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core import url_policy, vuln_scanner
+
+class _QuietHandler(socketserver.BaseRequestHandler):
+    """Minimal HTTP responder; enough for a banner grab and nothing more."""
+
+    def handle(self):
+        try:
+            self.request.recv(256)
+            self.request.sendall(b"HTTP/1.0 204 No Content\r\n\r\n")
+        except Exception:
+            pass
+
+    def log_message(self, *args):
+        pass
+
 
 PUBLIC = "https://example.com/"
 INTERNAL = "http://169.254.169.254/latest/meta-data/"
@@ -174,7 +192,12 @@ class CrossHostRedirectIsNotAttributedTest(unittest.TestCase):
         self.assertEqual([], findings,
                          "findings from a cross-host redirect must not be "
                          "attributed to the authorized target")
-        self.assertIn("different host", detail.get("error", "").lower())
+        # Either refusal is correct: the cross-host hop is rejected, and the
+        # metadata destination is rejected one layer earlier. What must not
+        # happen is a silent empty result with no explanation.
+        reason = detail.get("error", "").lower()
+        self.assertTrue("different host" in reason or "metadata" in reason,
+                        f"refused without a stated reason: {reason!r}")
 
     def test_cors_check_refuses_the_same_way(self):
         transport = RedirectingTransport()
@@ -182,7 +205,9 @@ class CrossHostRedirectIsNotAttributedTest(unittest.TestCase):
                 mock.patch.object(url_policy, "requests", transport):
             findings, detail = vuln_scanner.check_cors(PUBLIC, timeout=1)
         self.assertEqual([], findings)
-        self.assertIn("different host", detail.get("error", "").lower())
+        reason = detail.get("error", "").lower()
+        self.assertTrue("different host" in reason or "metadata" in reason,
+                        f"refused without a stated reason: {reason!r}")
 
 
 class ReconAndFuzzCannotFollowRedirectInwardTest(unittest.TestCase):
@@ -222,6 +247,124 @@ class ReconAndFuzzCannotFollowRedirectInwardTest(unittest.TestCase):
         with mock.patch.object(url_policy, "requests", transport):
             fuzzer.fuzz_directories(PUBLIC, wordlist=["a", "b"], max_requests=2)
         self.assert_never_reached_internal(transport)
+
+
+class RawSocketBoundaryTest(unittest.TestCase):
+    """The port and TLS phases open raw sockets; the HTTP guard never sees them.
+
+    This was a genuine hole, not a hypothetical: with the default settings the
+    HTTP layer refused ``http://169.254.169.254`` ("Local and reserved network
+    destinations are not allowed") while ``port_scan`` connected to it and read
+    the cloud metadata service's banner back into the report. A scanner that
+    refuses a destination over HTTP and then speaks to it over TCP has no
+    boundary at all -- it has a preference.
+    """
+
+    def setUp(self):
+        env = mock.patch.dict(os.environ, {"SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS": ""})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_port_scan_refuses_the_metadata_address(self):
+        from core import recon
+        result = recon.port_scan("169.254.169.254", [80], timeout=0.2)
+        self.assertEqual([], result["open"],
+                         "the port phase connected to link-local space")
+        self.assertEqual(0, result["scanned"],
+                         "a refused destination must not report ports as checked")
+        self.assertIn("metadata", result["skipped"])
+
+    def test_port_scan_refuses_loopback_and_private_ranges(self):
+        from core import recon
+        for host in ("127.0.0.1", "10.0.0.5", "192.168.1.1", "localhost", "[::1]"):
+            with self.subTest(host=host):
+                result = recon.port_scan(host, [80], timeout=0.05)
+                self.assertEqual([], result["open"], f"{host} was scanned anyway")
+                self.assertIn("reserved", result["skipped"])
+
+    def test_full_recon_of_the_metadata_address_yields_no_port_findings(self):
+        """End to end through run_recon, which is what an operator triggers."""
+        from core import recon
+        with mock.patch.object(recon, "dns_recon",
+                               return_value={"host": "169.254.169.254", "ips": []}), \
+                mock.patch.object(recon, "http_fingerprint",
+                                  return_value={"error": "blocked by policy"}), \
+                mock.patch.object(recon, "tls_inspection",
+                                  return_value={"tls": False, "error": "refused"}):
+            detail, findings = recon.run_recon("http://169.254.169.254", profile="fast")
+        self.assertEqual([], detail["ports"]["open"])
+        self.assertEqual([], [f for f in findings if f["id"] == "open_port"],
+                         "an open_port finding was fabricated for a blocked host")
+
+    def test_the_override_still_permits_authorized_private_scans(self):
+        """Refusing private space must not break the documented test workflow."""
+        from core import recon
+        server = socketserver.TCPServer(("127.0.0.1", 0), _QuietHandler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        port = server.server_address[1]
+        with mock.patch.dict(os.environ, {"SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS": "1"}):
+            result = recon.port_scan("127.0.0.1", [port], timeout=1.0)
+        self.assertEqual([port], [p["port"] for p in result["open"]],
+                         "the explicit override no longer allows a local target")
+
+
+class BannerFidelityTest(unittest.TestCase):
+    """A banner must describe the service actually on the port."""
+
+    def setUp(self):
+        env = mock.patch.dict(os.environ, {"SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS": "1"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_a_greeting_protocol_is_read_without_sending_http(self):
+        """SSH/SMTP speak first; a blind ``HEAD`` used to garble them."""
+        from core import recon
+        listener = socket.socket()
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(5)
+        self.addCleanup(listener.close)
+        port = listener.getsockname()[1]
+        sent_by_client = []
+
+        def greet():
+            while True:
+                try:
+                    conn, _ = listener.accept()
+                except OSError:
+                    return
+                with conn:
+                    conn.sendall(b"SSH-2.0-OpenSSH_9.2p1\r\n")
+                    # Hold the connection open briefly so a client that also
+                    # sends a probe has time to have it observed. Closing
+                    # immediately would race the client's read and make an
+                    # HTTP request look like "nothing happened".
+                    try:
+                        conn.settimeout(0.6)
+                        sent_by_client.append(conn.recv(64))
+                    except Exception:
+                        sent_by_client.append(b"")
+                    conn.close()
+
+        threading.Thread(target=greet, daemon=True).start()
+        result = recon.port_scan("127.0.0.1", [port], timeout=1.5)
+        banner = result["open"][0]["banner"]
+        self.assertTrue(banner.startswith("SSH-2.0"), f"banner was {banner!r}")
+        deadline = time.time() + 2.0
+        while not sent_by_client and time.time() < deadline:
+            time.sleep(0.02)
+        self.assertEqual([b""], sent_by_client,
+                         "an HTTP request was sent to a server that greets first")
+
+    def test_an_http_service_still_reports_its_status_line(self):
+        from core import recon
+        server = socketserver.TCPServer(("127.0.0.1", 0), _QuietHandler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        port = server.server_address[1]
+        banner = recon.port_scan("127.0.0.1", [port], timeout=1.0)["open"][0]["banner"]
+        self.assertTrue(banner.startswith("HTTP/"), f"banner was {banner!r}")
 
 
 class RevalidationHelperTest(unittest.TestCase):
@@ -275,3 +418,54 @@ class RevalidationHelperTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MetadataEndpointTest(unittest.TestCase):
+    """The cloud metadata service is out of scope even in lab mode.
+
+    The private-target override exists so an authorized tester can scan an
+    internal host. It was also the switch that made ``169.254.169.254``
+    reachable -- so the one mode intended for safe lab work was the mode that
+    could read the platform's IAM credentials. On this project, a scan of the
+    metadata address with the override set returned the Firecracker API
+    banner. Reaching an application is authorized; reaching the cloud
+    platform underneath it is not, and no flag should widen that.
+    """
+
+    METADATA = ("169.254.169.254", "169.254.170.2", "100.100.100.200",
+                "fd00:ec2::254", "metadata.google.internal")
+
+    def test_metadata_addresses_are_refused_even_with_the_override(self):
+        from core import url_policy
+        with mock.patch.dict(os.environ, {"SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS": "1"}):
+            for host in self.METADATA:
+                with self.subTest(host=host):
+                    ok, reason = url_policy.is_safe_destination(host)
+                    self.assertFalse(ok, f"{host} was reachable in lab mode")
+                    self.assertIn("metadata", reason)
+
+    def test_the_http_layer_refuses_metadata_in_lab_mode(self):
+        from core import url_policy
+        with mock.patch.dict(os.environ, {"SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS": "1"}):
+            ok, reason = url_policy.validate_public_url(
+                "http://169.254.169.254/latest/meta-data/iam/security-credentials/")
+        self.assertFalse(ok)
+        self.assertIn("metadata", reason)
+
+    def test_a_scan_of_the_metadata_address_returns_no_credentials(self):
+        """End to end: the recon phase must not report the service at all."""
+        from core import recon
+        with mock.patch.dict(os.environ, {"SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS": "1"}):
+            detail, _findings = recon.run_recon("http://169.254.169.254", profile="fast")
+        self.assertEqual([], detail["ports"]["open"],
+                         "the port phase reached the cloud metadata service")
+        self.assertIn("metadata", detail["ports"]["skipped"])
+
+    def test_the_override_still_allows_private_lab_hosts(self):
+        """The carve-out must not break the workflow the flag exists for."""
+        from core import url_policy
+        with mock.patch.dict(os.environ, {"SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS": "1"}):
+            for host in ("127.0.0.1", "10.0.0.5", "192.168.1.10"):
+                with self.subTest(host=host):
+                    self.assertTrue(url_policy.is_safe_destination(host)[0],
+                                    f"{host} should be scannable in lab mode")

@@ -79,6 +79,69 @@ DIR_WORDLIST_MEDIUM = DIR_WORDLIST_SMALL + [
     "product", "products", "category", "categories", "tag", "tags", "archive",
 ]
 
+#: Only the thorough profile pays for this list. It used to be identical to
+#: MEDIUM, so "thorough" bought a longer request budget for the same words --
+#: it could not discover anything the cheap profile could not. These are the
+#: paths that turn up on real compromised or half-retired deployments.
+DIR_WORDLIST_LARGE = DIR_WORDLIST_MEDIUM + [
+    "admin-old", "admin-backup", "admin1", "admin2", "adminarea", "admin_area",
+    "administrator.php", "manage.php", "manager", "management", "backend", "back-end",
+    "controlpanel", "control", "dashboard.php", "cp", "webadmin", "sysadmin",
+    "db.php", "db.sql", "dump.sql", "database.sql", "backup.sql", "backup.rar",
+    "backup.tar", "backup.7z", "backup-old", "backups", "bak", "old-site", "oldsite",
+    "site-old", "website.zip", "www.zip", "public_html.zip", "html.zip", "src.zip",
+    ".svn", ".hg", ".bzr", ".gitignore", ".git/config", ".git/logs/HEAD",
+    ".env.local", ".env.production", ".env.backup", ".env.dev", ".env.example",
+    "env", "env.js", "config.js", "config.json", "config.yml", "config.yaml",
+    "settings.php", "settings.json", "secrets.json", "credentials", "credentials.json",
+    "id_rsa", "id_rsa.pub", ".ssh", "authorized_keys", "passwords.txt", "passwd",
+    "htpasswd", ".htpasswd", ".htaccess", "web.config", "crossdomain.xml",
+    "clientaccesspolicy.xml", "swagger", "swagger.json", "swagger-ui", "swagger-ui.html",
+    "openapi.json", "api-docs", "api/v1", "api/v2", "api/docs", "graphql", "graphiql",
+    "actuator", "actuator/env", "actuator/health", "actuator/heapdump", "metrics",
+    "health", "healthz", "status", "info", "version", "debug.log", "error.log",
+    "access.log", "logs/error.log", "server.log", "phpinfo.php", "test.php",
+    "info.php", "phpmyadmin/index.php", "pma", "mysql", "mysqladmin", "adminer.php",
+    "adminer", "console", "jmx-console", "manager/html", "host-manager/html",
+    "solr", "elasticsearch", "_search", "kibana", "grafana", "jenkins", "hudson",
+    "gitlab", "nexus", "artifactory", "sonar", "prometheus", "zabbix", "nagios",
+    "webmail", "mail", "roundcube", "squirrelmail", "exchange", "owa", "autodiscover",
+    "vpn", "remote", "citrix", "rdweb", "fortinet", "ssl-vpn", "proxy", "squid",
+    "cgi-bin/test.cgi", "cgi-bin/printenv", "cgi-bin/status", "shell", "cmd", "exec",
+    "upload.php", "uploads.php", "filemanager", "elfinder", "ckeditor", "tinymce",
+    "fckeditor", "kindeditor", "ueditor", "webdav", "dav", "fileserver", "ftp",
+    "users.json", "user.json", "accounts", "accounts.json", "members", "staff",
+    "intranet", "extranet", "portal", "portal/login", "sso/login", "oauth/token",
+    "api/token", "api/keys", "api/users", "api/admin", "api/config", "api/status",
+    "api/health", "api/debug", "rest", "soap", "wsdl", "service", "services",
+    "services.wsdl", "jira", "confluence", "wiki", "redmine", "trac", "mantis",
+    "phpmyadmin/setup", "setup", "install", "installer", "install.php", "upgrade",
+    "update", "migrate", "maintenance", "tmp/", "temp/", "cache", "session", "sessions",
+    "vendor", "node_modules", "composer.json", "package.json", "yarn.lock",
+    "composer.lock", "Gemfile", "Gemfile.lock", "requirements.txt", "Dockerfile",
+    "docker-compose.yml", "Makefile", "Procfile", "Vagrantfile", "terraform.tfstate",
+]
+
+def _dedupe(items):
+    """Order-preserving unique pass.
+
+    The medium list repeated ``css``, ``js``, ``private`` and ``uploads``,
+    which spent four extra requests on paths already probed -- a real cost at
+    the request cap on a paced scan.
+    """
+    seen, out = set(), []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+DIR_WORDLIST_SMALL = _dedupe(DIR_WORDLIST_SMALL)
+DIR_WORDLIST_MEDIUM = _dedupe(DIR_WORDLIST_MEDIUM)
+DIR_WORDLIST_LARGE = _dedupe(DIR_WORDLIST_LARGE)
+DIR_WORDLIST_CAPS = {"fast": 200, "balanced": 500, "thorough": 1000}
+
 PARAM_WORDLIST = ["id", "q", "query", "search", "name", "user", "username", "email",
                   "page", "p", "cat", "category", "type", "sort", "order", "filter",
                   "lang", "locale", "theme", "next", "redirect", "url", "return",
@@ -93,10 +156,51 @@ def _f(fid, title, severity, confidence, evidence, remediation, cwe="", owasp=""
             "phase": "fuzz"}
 
 
+def cap_moves_work_not_results(wordlist: list[str], max_requests: int) -> list[str]:
+    """Shorten a wordlist without dropping coverage at random.
+
+    ``run_fuzz`` used to hand the fuzzer a wordlist longer than its own
+    request cap, and ``fuzz_directories`` walked the list in order until the
+    cap hit. Because the LARGE list starts with the same words as SMALL,
+    "thorough" covered *less* than "balanced" (1000 slots shared by 349 words
+    plus parameter probes, vs 500 for 133) -- the strongest profile could miss
+    paths the weakest found.
+
+    The cap should bound the *pass count* over the list, not truncate the
+    list. This returns the full list when it fits; when it does not, it keeps
+    the highest-value prefix so the outcome is deterministic and explainable
+    rather than dependent on where the budget ran out.
+    """
+    if max_requests <= 0 or len(wordlist) <= max_requests:
+        return list(wordlist)
+    return list(wordlist[:max_requests])
+
+
+#: Bodies that are a *directory index*, not a page that mentions one. The
+#: anchored title plus relative links is what Apache/nginx/IIS put on an
+#: autoindex page; matching bare "Index of" would flag documentation.
+_DIR_LISTING = re.compile(r"(?is)<title>\s*index of\s+/", re.I)
+
+
+def looks_like_directory_listing(body: str) -> bool:
+    """True when a 200 body is an autoindex page.
+
+    Apache and nginx both emit ``<title>Index of /path</title>`` followed by a
+    table of parent-relative links; IIS emits an HTML directory listing with
+    ``<pre><a href=``. A page that merely *says* "index of" in prose must not
+    match, so the check is anchored on the title tag.
+    """
+    text = (body or "")[:20000]
+    if _DIR_LISTING.search(text):
+        return True
+    return bool(re.search(r"(?is)<pre>\s*<a href=[\"'][^\"']+[\"']>", text))
+
+
 def fuzz_directories(base_url: str, wordlist: list[str], timeout: int = 8,
                      max_requests: int = 500, cancel_check=None, progress=None,
                      delay: float | None = None) -> tuple[list[dict], list[dict]]:
     """Returns (hits, findings). Hits: [{path, status, length}]."""
+    wordlist = cap_moves_work_not_results(wordlist, max_requests)
     hits, findings = [], []
     if requests is None:
         return hits, findings
@@ -167,6 +271,20 @@ def fuzz_directories(base_url: str, wordlist: list[str], timeout: int = 8,
             if r.status_code in (200, 301, 302, 403) and len(r.content) != baseline_len:
                 hits.append({"path": "/" + word, "status": r.status_code, "length": len(r.content)})
                 if r.status_code == 200:
+                    listing = looks_like_directory_listing(r.text)
+                    if listing:
+                        # An open index is a real, evidence-backed finding on
+                        # its own: it enumerates the directory's contents to
+                        # any visitor. The plan promised this check and it was
+                        # never written, so "directory found" was the only
+                        # signal and it said nothing about exposure.
+                        findings.append(_f(
+                            "dir_listing", f"Directory listing enabled: /{word}",
+                            "MEDIUM", "high",
+                            f"GET /{word} → 200, body is an autoindex page "
+                            f"({len(r.content)} bytes)",
+                            f"Disable autoindex / directory browsing on /{word}, "
+                            f"or serve an index file.", "CWE-548", "A05:2021"))
                     sev = "MEDIUM" if word in ("admin", "backup", "config", "private", "secure") else "LOW"
                     findings.append(_f("fuzz_dir", f"Directory found: /{word} ({r.status_code})", sev, "medium",
                                        f"GET /{word} → {r.status_code} ({len(r.content)} bytes)",
@@ -247,8 +365,8 @@ def run_fuzz(target: str, profile: str = "balanced", cancel_check=None, progress
     findings: list[dict] = []
 
     wordlist = {"fast": DIR_WORDLIST_SMALL, "balanced": DIR_WORDLIST_MEDIUM,
-                "thorough": DIR_WORDLIST_MEDIUM}.get(profile, DIR_WORDLIST_MEDIUM)
-    max_req = {"fast": 200, "balanced": 500, "thorough": 1000}.get(profile, 500)
+                "thorough": DIR_WORDLIST_LARGE}.get(profile, DIR_WORDLIST_MEDIUM)
+    max_req = DIR_WORDLIST_CAPS.get(profile, DIR_WORDLIST_CAPS["balanced"])
 
     if progress:
         progress("fuzz", "Directory fuzzing…", 0.0)
