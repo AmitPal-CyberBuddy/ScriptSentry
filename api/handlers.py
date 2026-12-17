@@ -12,6 +12,7 @@ from api.auth import AuthMixin
 from api.cors import CorsMixin
 from api.http import BaseHandler
 from api.report_routes import ReportRoutesMixin
+from api.vapt_routes import VaptRoutesMixin
 
 
 def _engine_version():
@@ -20,7 +21,7 @@ def _engine_version():
     return __version__
 
 
-class DashboardHandler(AuthMixin, CorsMixin, ReportRoutesMixin, AnalysisRoutesMixin, BaseHandler):
+class DashboardHandler(AuthMixin, CorsMixin, ReportRoutesMixin, VaptRoutesMixin, AnalysisRoutesMixin, BaseHandler):
     """Serves the single-page dashboard and answers analysis requests."""
 
     server_version = f"ScriptSentryDashboard/{_engine_version()}"
@@ -32,6 +33,8 @@ class DashboardHandler(AuthMixin, CorsMixin, ReportRoutesMixin, AnalysisRoutesMi
                 return
             if parsed.path == "/api/health":
                 self._handle_health()
+                return
+            if self._handle_vapt_get(parsed):
                 return
             if self._handle_api_get(parsed):
                 return
@@ -45,13 +48,22 @@ class DashboardHandler(AuthMixin, CorsMixin, ReportRoutesMixin, AnalysisRoutesMi
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        # The dashboard is three pages: `home/index.html` (landing/overview),
-        # `tool/index.html` (the analysis console) and `changelog/index.html`
-        # (generated from CHANGELOG.md).  GitHub Pages serves the landing page
-        # at `/home/`, but a local engine is almost always launched to *use* the
-        # tool, so loopback visitors land straight on the console.
+        # The dashboard is: `vapt/index.html` (VAPT console, default),
+        # `tool/index.html` (JS-only analyzer), `help/index.html`, `home/index.html`
+        # (landing/overview) and `changelog/index.html`.  A local engine is
+        # launched to *use* the tool, so loopback visitors land on VAPT.
+        #
+        # This is a real 302, not a silent rewrite of self.path: a rewrite
+        # serves the console's HTML at "/" while the browser's base URL stays
+        # "/", so every relative asset in that page (app.js, vapt.css) resolves
+        # against the webroot instead of /vapt/ -- the page then runs the JS
+        # analyzer's bundle and loads HTML where CSS should be.
         if parsed.path == "/":
-            self.path = "/tool/index.html"
+            self.send_response(302)
+            self.send_header("Location", "/vapt/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         return super().do_GET()
 
     def do_POST(self):
@@ -68,6 +80,8 @@ class DashboardHandler(AuthMixin, CorsMixin, ReportRoutesMixin, AnalysisRoutesMi
             return
         if parsed.path == "/api/report":
             self._handle_report(parsed, body)
+            return
+        if self._handle_vapt_post(parsed, body):
             return
         if self._handle_api_post(parsed, body):
             return

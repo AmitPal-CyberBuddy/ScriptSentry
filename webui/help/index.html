@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScriptSentry VAPT — Help, Methodology &amp; Legal</title>
+  <meta name="description" content="How ScriptSentry VAPT works: scan types, methodology, legal authorization, remediation guide, and FAQ." />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0a101b" />
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/config.js"></script>
+</head>
+<body class="workspace">
+  <header class="site-header" id="site-header">
+    <div class="header-inner">
+      <a class="brand" href="../home/" aria-label="ScriptSentry home">
+        <span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <defs><linearGradient id="ssMark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#69efd0"/><stop offset="1" stop-color="#92bfff"/></linearGradient></defs>
+          <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="none" stroke="url(#ssMark)" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="m13 12-4 4 4 4m6-8 4 4-4 4m-2-9-2 10" fill="none" stroke="#f0f2f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg></span>
+        <span class="brand-text"><span class="brand-name">ScriptSentry</span><span class="sub">Security workspace</span></span>
+      </a>
+      <button class="quick-switch" id="quick-switch" type="button" aria-label="Quick switch" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Quick switch</span><kbd>Ctrl K</kbd></button>
+      <nav class="site-nav" id="site-nav" aria-label="Workspace">
+        <span class="nav-label">Workspace</span>
+        <a href="../vapt/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 10v10"/></svg>Assessments</a>
+        <a href="../vapt/#history-section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6M12 7v5l3 2"/></svg>Scan history</a>
+        <span class="nav-label">Tools</span>
+        <a href="../tool/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/></svg>JS analyzer <span class="beta-label">Beta</span></a>
+        <span class="nav-label">Resources</span>
+        <a href="../home/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8M6 9v12h12V9m-9 12v-7h6v7"/></svg>Project overview</a>
+        <a href="../help/" class="is-active" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3h.01"/></svg>Help &amp; methodology</a>
+        <a href="../rules/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 12h8M8 17h5"/></svg>Rule reference</a>
+        <a href="../changelog/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6M12 7v5l3 2"/></svg>Changelog</a>
+      </nav>
+      <div class="header-actions"><a class="engine-pill" href="../home/#setup">Engine setup guide <span aria-hidden="true">↗</span></a></div>
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open Navigation Menu"><span class="nav-toggle-bars" aria-hidden="true"></span></button>
+    </div>
+    <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+  </header>
+  <main class="wrap help-wrap" id="main">
+    <div class="workspace-topbar">Resources / Help &amp; methodology</div>
+    <h1>How ScriptSentry VAPT works</h1>
+    <p>ScriptSentry VAPT is a <b>self-hosted</b> vulnerability assessment and penetration testing toolkit. Point it at a URL or IP, choose a scan type, and it runs recon, web vulnerability checks, fuzzing, and optional JavaScript analysis — then delivers one consolidated report. Scans execute on your configured engine and contact the authorized target.</p>
+
+    <div class="help-card help-legal">
+      <h3>Authorized testing only</h3>
+      <p>Only scan applications and systems you <b>own</b> or have <b>explicit written permission</b> to test. You are responsible for complying with all applicable laws and the target's terms of service. ScriptSentry produces <b>triage signals, not proof of exploitation</b> — verify every finding manually and never use the tool to access systems without authorization.</p>
+    </div>
+
+    <h2>Quick start</h2>
+    <ol>
+      <li>Start the local engine: <code>python server.py</code> — note the pairing token it prints.</li>
+      <li>Open <code>http://127.0.0.1:8000/vapt/</code> and paste the token when prompted (stored only in sessionStorage).</li>
+      <li>Tick the authorization checkbox, enter a target (<code>https://example.com</code> or an IP), pick a preset and profile, optionally add JavaScript analysis under Modules, and click <b>Run assessment</b>.</li>
+      <li>Watch progress across phases, review findings in the tabs, and export HTML / TXT / JSON / CSV.</li>
+    </ol>
+    <p>CLI equivalent: <code>python main.py --vapt https://example.com --profile balanced</code></p>
+
+    <p>The console makes JavaScript analysis opt-in. Authenticated JavaScript analysis is unsupported and rejected; it is never silently run anonymously. The CLI/API retain their existing <code>full</code> and <code>js</code> compatibility values.</p>
+    <h2>Assessment presets</h2>
+    <table tabindex="0" aria-label="Scan configuration reference">
+      <tr><th>Scan type</th><th>Phases</th><th>When to use</th></tr>
+      <tr><td><b>Combined assessment</b> (default)</td><td>Recon + Vuln + Fuzz; JS opt-in</td><td>Combine selected checks; automated coverage is not exhaustive.</td></tr>
+      <tr><td><b>Quick Recon</b></td><td>Recon only</td><td>Fast surface check (~30s).</td></tr>
+      <tr><td><b>Web Vuln Scan</b></td><td>Recon + Vuln</td><td>Web-focused checks without fuzzing noise.</td></tr>
+      <tr><td><b>Fuzz Only</b></td><td>Recon + Fuzz</td><td>Content discovery — hidden dirs, params, endpoints.</td></tr>
+      <tr><td><b>JavaScript module</b> (optional)</td><td>Client-side analysis</td><td>Add to an assessment, or use Tools → JavaScript analyzer for focused investigations.</td></tr>
+    </table>
+
+    <h2>Profiles</h2>
+    <table tabindex="0" aria-label="Scan configuration reference">
+      <tr><th>Profile</th><th>Ports</th><th>Fuzz words</th><th>Timeout</th><th>Max requests</th></tr>
+      <tr><td>Fast</td><td>10</td><td>40</td><td>5s</td><td>200</td></tr>
+      <tr><td>Balanced</td><td>20</td><td>120</td><td>10s</td><td>500</td></tr>
+      <tr><td>Thorough</td><td>50</td><td>300</td><td>15s</td><td>1000</td></tr>
+    </table>
+
+    <h2>Methodology</h2>
+    <h3>1 · Recon</h3>
+    <p>DNS resolution and reverse lookup, HTTP headers and tech fingerprint, TLS certificate inspection (subject, issuer, expiry, protocol, self-signed), and a bounded open-port check with banner grabbing. Output is a structured surface map, not a guess.</p>
+    <h3>2 · Web vulnerability scan</h3>
+    <p>Security headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options), cookie flags (Secure/HttpOnly/SameSite), CORS misconfiguration, clickjacking, open redirect, reflected XSS (canary payload), error-based SQLi (safe, non-destructive), exposed config files (<code>.env</code>, <code>.git/HEAD</code>, backup/config paths), and HTTP method testing. File probes must match content the real file always contains, so a catch-all page that answers 200 to everything is never reported as an exposure. Each finding carries severity, confidence, evidence, CWE/OWASP reference, and remediation.</p>
+    <h3>3 · Fuzzing</h3>
+    <p>Directory bruteforce with a bounded wordlist and a soft-404 baseline, parameter discovery, and <code>robots.txt</code>/<code>sitemap.xml</code> parsing for new endpoints (those files are public, so they are never reported as an exposure). Rate-limited, cancel-aware, and capped by profile — no POST bruteforce.</p>
+    <h3>4 · JavaScript analysis (optional)</h3>
+    <p>The original ScriptSentry engine: AST-based taint analysis (source → sink), secrets/crypto/storage detection, API attack-surface mapping, and optional headless-browser runtime evidence.</p>
+    <h3>5 · Consolidated report</h3>
+    <p>All phases are merged, deduplicated, and sorted by severity. The risk score (0–100) is explainable — every point is itemised. Exports include an executive summary, technical findings, and remediation priorities.</p>
+
+    <h2>Reading findings</h2>
+    <p>Three axes, kept separate so the tool never cries wolf:</p>
+    <ul>
+      <li><b>Severity</b> — how bad if real (Info → Critical).</li>
+      <li><b>Confidence</b> — how certain the evidence is (low → high → confirmed).</li>
+      <li><b>Triage</b> — Open · Needs review · Confirmed · False positive · Informational.</li>
+    </ul>
+    <p>A regex hit is not proof. Verify every finding before acting.</p>
+
+    <h2>FAQ</h2>
+    <h3>Is my data uploaded anywhere?</h3>
+    <p>No. The engine runs locally (<code>127.0.0.1</code>). The hosted UI is only an interface; scans never leave your machine.</p>
+    <h3>Why is a private IP blocked?</h3>
+    <p>SSRF protection. Private/reserved targets are blocked by default. Set <code>SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1</code> on the engine only for lab targets you own.</p>
+    <h3>Can I use this for a resume / portfolio?</h3>
+    <p>Yes — ScriptSentry VAPT is designed as a portfolio project for Penetration Tester, Application Security Consultant, and Associate Security Analyst (VAPT) roles. See the README for the suggested framing and skills mapping.</p>
+    <h3>What does the tool NOT do?</h3>
+    <p>It does not exploit, exfiltrate data, bruteforce credentials, or run denial-of-service payloads. All probes are non-destructive and rate-limited.</p>
+
+    <p style="margin-top:32px"><a class="btn primary" href="/vapt/">Open the VAPT console</a></p>
+  </main>
+  <script src="../shell.js"></script>
+</body>
+</html>

@@ -33,6 +33,38 @@ _UNSAFE_HOSTNAMES = {
     "metadata",
 }
 
+#: Cloud instance-metadata endpoints. These are *never* a legitimate scanning
+#: target: reaching them returns the host's own IAM credentials, and the
+#: operator's authorization covers an application, not the platform it runs on.
+#:
+#: They were reachable through the private-target override, which is the flag
+#: a tester sets in order to scan an internal lab host -- so the one workflow
+#: that is supposed to be safe in that mode was the credential-exfiltration
+#: one. On this very project a scan of ``169.254.169.254`` with the override set
+#: returned the Firecracker API banner. The override relaxes "is this address
+#: private?", never "is this the metadata service?".
+_METADATA_ADDRESSES = {
+    "169.254.169.254",     # AWS / GCP / Azure / OpenStack IMDS
+    "169.254.170.2",       # AWS ECS task metadata
+    "100.100.100.200",     # Alibaba Cloud
+    "fd00:ec2::254",       # AWS IMDS over IPv6
+}
+
+
+def _is_metadata_address(value: str) -> bool:
+    host = (value or "").strip().strip("[]").rstrip(".").lower()
+    try:
+        address = ipaddress.ip_address(host)
+        host = str(getattr(address, "ipv4_mapped", None) or address)
+    except ValueError:
+        # libc also accepts legacy IPv4 forms (decimal, octal, shortened).
+        # Canonicalize these before the metadata comparison.
+        with contextlib.suppress(OSError):
+            host = socket.inet_ntoa(socket.inet_aton(host))
+    if host in _METADATA_ADDRESSES:
+        return True
+    return host == "metadata.google.internal" or host == "metadata"
+
 
 def _private_targets_allowed() -> bool:
     """True when the explicit development override is set.
@@ -72,6 +104,43 @@ def _resolved_addresses(hostname: str) -> Iterable[str]:
     return {info[4][0] for info in infos if info and info[4]}
 
 
+def is_safe_destination(host: str) -> tuple[bool, str]:
+    """True when a *bare host* is an allowed network destination.
+
+    ``validate_public_url`` guards HTTP requests; the port and TLS phases open
+    raw sockets and therefore never pass through it. That asymmetry was a real
+    hole: ``http://169.254.169.254`` was refused by the HTTP layer, but the
+    port scan happily connected to it and read the cloud metadata service's
+    banner. Every outbound socket in the engine has to clear the same
+    boundary, not merely the ones that speak HTTP.
+
+    Returns ``(ok, reason)`` in the same shape as ``validate_public_url`` so
+    callers can report a skip the same way they report an error.
+    """
+    name = (host or "").strip().rstrip(".").lower()
+    if not name:
+        return False, "No host to connect to"
+    name = name.strip("[]")
+    if _is_metadata_address(name):
+        return False, "Cloud instance-metadata endpoints are never scanned"
+    if not _private_targets_allowed() and (name in _UNSAFE_HOSTNAMES or _unsafe_ip(name)):
+        return False, "Local and reserved network destinations are not allowed"
+    addresses = tuple(_resolved_addresses(name)) if not _is_ip_literal(name) else ()
+    if any(_is_metadata_address(address) for address in addresses):
+        return False, "Cloud instance-metadata endpoints are never scanned"
+    if _private_targets_allowed():
+        return True, ""
+    if name in _UNSAFE_HOSTNAMES:
+        return False, "Local and reserved network destinations are not allowed"
+    if _unsafe_ip(name):
+        return False, "Local and reserved network destinations are not allowed"
+    if _is_ip_literal(name):
+        return True, ""
+    if any(_unsafe_ip(address) for address in addresses):
+        return False, "The target resolves to a local or reserved network"
+    return True, ""
+
+
 def validate_public_url(url: str, *, resolve: bool = True, allowed_schemes=("http", "https")) -> tuple[bool, str]:
     """Validate a crawler URL and reject local/reserved network destinations.
 
@@ -91,18 +160,28 @@ def validate_public_url(url: str, *, resolve: bool = True, allowed_schemes=("htt
     if parsed.username or parsed.password:
         return False, "URLs containing credentials are not allowed"
     hostname = parsed.hostname.rstrip(".").lower()
+    # The metadata carve-out comes *before* the override: an authorized test of
+    # an internal application must still not be able to read the platform's
+    # IAM credentials. This is a credential-exfiltration boundary, not a
+    # politeness rule, so it is not something a lab flag should be able to
+    # switch off.
+    if _is_metadata_address(hostname):
+        return False, "Cloud instance-metadata endpoints are never scanned"
     # The explicit development override relaxes only the *destination* checks
     # (private/reserved IPs and local hostnames).  Scheme, hostname and
     # credential rules stay enforced so the override cannot turn the crawler
     # into a credential-swallowing or non-http open proxy.
+    if not _private_targets_allowed() and (hostname in _UNSAFE_HOSTNAMES or _unsafe_ip(hostname)):
+        return False, "Local and reserved network destinations are not allowed"
+    addresses = tuple(_resolved_addresses(hostname)) if resolve and not _is_ip_literal(hostname) else ()
+    if any(_is_metadata_address(address) for address in addresses):
+        return False, "Cloud instance-metadata endpoints are never scanned"
     if _private_targets_allowed():
         return True, ""
     if hostname in _UNSAFE_HOSTNAMES or _unsafe_ip(hostname):
         return False, "Local and reserved network destinations are not allowed"
-    if resolve:
-        addresses = _resolved_addresses(hostname)
-        if any(_unsafe_ip(address) for address in addresses):
-            return False, "The target resolves to a local or reserved network"
+    if resolve and any(_unsafe_ip(address) for address in addresses):
+        return False, "The target resolves to a local or reserved network"
     return True, ""
 
 
@@ -155,42 +234,111 @@ def _validate_and_pin(url: str):
     ok, reason = validate_public_url(url, resolve=False)
     if not ok:
         return False, reason, None
-    if _private_targets_allowed():
-        # The development override also disables pinning: private-target
-        # scans connect to loopback/private IPs that pinning would reject.
-        return True, "", None
     hostname = (urlparse(url).hostname or "").rstrip(".").lower()
     if not hostname or _is_ip_literal(hostname):
         return True, "", None
     addresses = sorted(_resolved_addresses(hostname))
     if not addresses:
         return True, "", None
-    if any(_unsafe_ip(address) for address in addresses):
+    if any(_is_metadata_address(address) for address in addresses):
+        return False, "Cloud instance-metadata endpoints are never scanned", None
+    if not _private_targets_allowed() and any(_unsafe_ip(address) for address in addresses):
         return False, "The target resolves to a local or reserved network", None
     return True, "", tuple(addresses)
 
 
 # ---------------------------------------------------------------------------
-# Crawl politeness: an optional per-host minimum interval between requests.
-# Off by default (SCRIPTSENTRY_CRAWL_DELAY_MS=0). safe_get is the single
-# choke point for every network fetch (pages, scripts, source maps), so the
-# delay applies to the whole crawl, not just the download stage.
+# Request pacing: an optional per-host minimum interval between requests.
+# Off by default (SCRIPTSENTRY_CRAWL_DELAY_MS=0 / SCRIPTSENTRY_RPS unset).
+# safe_get is the single choke point for every network fetch (pages, scripts,
+# source maps), so the limit applies to the whole scan -- recon, vuln, fuzz and
+# JS -- not just one phase.
+#
+# Two ways to express the same limit, because operators think in both:
+#   SCRIPTSENTRY_RPS=2              -> at most 2 requests/second per host
+#   SCRIPTSENTRY_CRAWL_DELAY_MS=500 -> at least 500ms between requests
+# A VAPT scan whose fuzzer runs 500 requests at 20/s will knock over a small
+# production host; the answer has to be reachable without editing source.
 # ---------------------------------------------------------------------------
 
 _DELAY_LOCK = threading.Lock()
 _LAST_REQUEST = {}
 
+#: Never go faster than this, however the limit is written. "0 delay" once the
+#: operator asks for pacing is a footgun: a typo (--rps 999999) would flood the
+#: target while appearing to be rate-limited.
+MIN_REQUEST_INTERVAL = 0.005
 
-def crawl_delay_seconds():
+
+def rps_to_interval(rps):
+    """Requests/second -> seconds between requests (0 and None mean unlimited)."""
     try:
-        return max(0.0, float(os.environ.get("SCRIPTSENTRY_CRAWL_DELAY_MS", "0")) / 1000.0)
+        value = float(rps)
+    except (TypeError, ValueError):
+        return 0.0
+    if value <= 0:
+        return 0.0
+    return max(MIN_REQUEST_INTERVAL, 1.0 / value)
+
+
+def _env_float(name):
+    try:
+        return float(os.environ.get(name, "") or 0)
     except (TypeError, ValueError):
         return 0.0
 
 
-def politeness_wait(url):
-    """Sleep so this thread's request honors the per-host delay (if any)."""
-    delay = crawl_delay_seconds()
+def crawl_delay_seconds():
+    """The effective per-host interval, in seconds.
+
+    An explicit millisecond delay wins over an RPS budget: it is the more
+    precise instruction, and a config that sets both should not be a surprise.
+    """
+    try:
+        millis = _env_float("SCRIPTSENTRY_CRAWL_DELAY_MS")
+    except (TypeError, ValueError):
+        millis = 0.0
+    if millis > 0:
+        return millis / 1000.0
+    return rps_to_interval(_env_float("SCRIPTSENTRY_RPS"))
+
+
+#: Per-scan override. A concurrent engine can run several scans at once, each
+#: with its own limit, so this cannot live in os.environ. The VAPT phases are
+#: single-threaded within a job, which makes a thread-local the right scope:
+#: the dashboard's job thread carries its own pacing and cannot leak it into
+#: another job running in a different thread.
+_SCAN_DELAY = threading.local()
+
+
+def set_scan_delay(delay):
+    """Pin the pacing for the current thread (``None`` restores the env)."""
+    _SCAN_DELAY.seconds = None if delay is None else max(0.0, float(delay))
+
+
+def scan_delay():
+    """The thread's pinned delay, or ``None`` when it has not been set."""
+    return getattr(_SCAN_DELAY, "seconds", None)
+
+
+def reset_politeness():
+    """Forget per-host timestamps (tests, and a fresh scan in a long process)."""
+    with _DELAY_LOCK:
+        _LAST_REQUEST.clear()
+    set_scan_delay(None)
+
+
+def politeness_wait(url, *, delay=None):
+    """Sleep so this request honors the per-host interval.
+
+    ``delay`` overrides the environment, so a caller that already resolved the
+    limit (the scan profiles do) does not pay an env lookup per request.
+    """
+    if delay is None:
+        delay = scan_delay()
+    if delay is None:
+        delay = crawl_delay_seconds()
+    delay = float(delay or 0)
     if delay <= 0:
         return
     try:
@@ -201,17 +349,21 @@ def politeness_wait(url):
         return
     with _DELAY_LOCK:
         now = time.monotonic()
-        previous = _LAST_REQUEST.get(host, 0.0)
-        wait = previous + delay - now
-        if wait > 0:
-            _LAST_REQUEST[host] = now + wait
-        else:
+        # `time.monotonic()` is uptime on Linux, so it can legitimately be near
+        # zero on a freshly-booted machine. Defaulting "no previous request" to
+        # 0.0 would then look like a request that just happened and make the
+        # very first request sleep a full interval. Track absence explicitly.
+        if host not in _LAST_REQUEST:
             _LAST_REQUEST[host] = now
+            return
+        wait = _LAST_REQUEST[host] + delay - now
+        _LAST_REQUEST[host] = now + max(0.0, wait)
     if wait > 0:
         time.sleep(min(wait, 30.0))
 
 
-def safe_get(url: str, *, timeout=15, headers=None, max_redirects=MAX_REDIRECTS, cancel_check=None, **kwargs):
+def safe_get(url: str, *, timeout=15, headers=None, max_redirects=MAX_REDIRECTS, cancel_check=None,
+             method="GET", **kwargs):
     """GET a public URL without following an unsafe redirect.
 
     The returned object is a normal ``requests.Response``.  Callers decide how
@@ -229,10 +381,37 @@ def safe_get(url: str, *, timeout=15, headers=None, max_redirects=MAX_REDIRECTS,
     """
     if requests is None:
         return None
+    method = str(method).upper()
+    if method not in ("GET", "HEAD", "OPTIONS", "TRACE", "PUT", "DELETE"):
+        raise ValueError("Unsupported policy request method")
+    # Method probes must return the original response without replaying a
+    # state-changing verb on a redirect target. Validation/pinning/pacing are
+    # still identical to GET, unlike the old bare requests.request path.
+    if method != "GET":
+        max_redirects = 0
     politeness_wait(url)
     current = str(url)
     session = requests.Session()
+    from core.scan_auth import current_auth, request_headers
+    authenticated = current_auth() is not None
+    if authenticated:
+        # Authenticated scans must not inherit netrc credentials or ambient
+        # proxies, and must verify HTTPS even if a caller asks otherwise.
+        session.trust_env = False
+        for option in ("auth", "cookies", "proxies", "cert"):
+            if option in kwargs:
+                session.close()
+                raise ValueError("Per-request credential/proxy overrides are disabled for authenticated scans")
+        if "verify" in kwargs and kwargs["verify"] is not True:
+            session.close()
+            raise ValueError("TLS verification cannot be disabled for authenticated scans")
+        kwargs["verify"] = True
     stop_watch = threading.Event()
+
+    def send(current, **options):
+        if method == "GET":
+            return session.get(current, **options)
+        return session.request(method, current, **options)
 
     def _watch():
         while not stop_watch.wait(0.1):
@@ -245,18 +424,25 @@ def safe_get(url: str, *, timeout=15, headers=None, max_redirects=MAX_REDIRECTS,
     if cancel_check:
         watcher = threading.Thread(target=_watch, name="scriptsentry-cancel-watch", daemon=True)
         watcher.start()
+    # `max_redirects=0` means "do not follow at all": return the first
+    # response, 3xx or not. Open-redirect detection needs exactly that -- the
+    # raw Location header of the target, with no second hop to validate.
+    # A positive budget keeps the original contract: follow up to N and raise
+    # "Too many redirects" beyond it.
+    hops = max(0, int(max_redirects))
     try:
-        for _ in range(max(0, int(max_redirects)) + 1):
+        for _hop in range(hops + 1):
             if cancel_check and cancel_check():
                 raise ValueError("Request cancelled")
+            hop_headers = request_headers(current, headers)
             valid, reason, pinned_ips = _validate_and_pin(current)
             if not valid:
                 raise ValueError(reason)
             if pinned_ips is None:
-                response = session.get(
+                response = send(
                     current,
                     timeout=timeout,
-                    headers=headers,
+                    headers=hop_headers,
                     allow_redirects=False,
                     **kwargs,
                 )
@@ -264,16 +450,18 @@ def safe_get(url: str, *, timeout=15, headers=None, max_redirects=MAX_REDIRECTS,
                 hostname = (urlparse(current).hostname or "").rstrip(".").lower()
                 original = _pin_getaddrinfo(hostname, pinned_ips)
                 try:
-                    response = session.get(
+                    response = send(
                         current,
                         timeout=timeout,
-                        headers=headers,
+                        headers=hop_headers,
                         allow_redirects=False,
                         **kwargs,
                     )
                 finally:
                     socket.getaddrinfo = original
             if response.is_redirect or response.status_code in (301, 302, 303, 307, 308):
+                if hops == 0:
+                    return response
                 location = response.headers.get("Location")
                 response.close()
                 if not location:
@@ -285,6 +473,41 @@ def safe_get(url: str, *, timeout=15, headers=None, max_redirects=MAX_REDIRECTS,
         stop_watch.set()
         session.close()
     raise ValueError("Too many redirects")
+
+
+def _host_key(url: str) -> str:
+    """Host identity for "did this request leave the target?" comparisons."""
+    try:
+        return (urlparse(str(url)).hostname or "").rstrip(".").lower()
+    except Exception:
+        return ""
+
+
+def fetch_flagged(url: str, *, allow_redirects: bool = True, **kwargs):
+    """Fetch through the SSRF boundary, reporting a host change.
+
+    ``safe_get`` already validates every hop and pins DNS. This wrapper exists
+    because the VAPT scanners need to *know* whether a redirect moved the
+    request to a different host: a finding observed on another host is not a
+    finding about the target, and silently reporting one mislabels the
+    evidence at hand-off time.
+
+    Returns ``(response, host_changed)``. ``host_changed`` is False when the
+    request was never followed (``allow_redirects=False``), so a scanner that
+    wants the raw 3xx for open-redirect detection still gets it -- unfollowed,
+    and therefore without a destination to fear.
+    """
+    kwargs.pop("allow_redirects", None)
+    if not allow_redirects:
+        # Open-redirect detection needs the raw 3xx *of the target*. Safe to
+        # return unfollowed: the boundary still validates the URL we request,
+        # and not following means there is no destination to reach.
+        return safe_get(url, max_redirects=0, **kwargs), False
+    response = safe_get(url, **kwargs)
+    if response is None:
+        return None, False
+    final_url = getattr(response, "url", None) or url
+    return response, _host_key(final_url) != _host_key(url)
 
 
 def read_response_text(response, *, max_bytes=MAX_PAGE_BYTES) -> Optional[str]:

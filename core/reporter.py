@@ -1241,7 +1241,24 @@ def generate_html_report(results, ai_summary=None, metadata=None, triage=None):
     .foot { padding:18px 36px; border-top:1px solid #e5e9f1; color:#6b7891; font-size:12px; background:#f7fafc; }
     .remed { background:#f2fbfb; border:1px solid #c7eef2; border-radius:14px; padding:16px 18px; margin-top:10px; }
     @media (max-width:760px){ .grid{grid-template-columns:repeat(2,1fr);} .cols{grid-template-columns:1fr;} .hd,.body{padding-left:20px;padding-right:20px;} }
-    """.replace("#RISK", risk_color.lstrip("#"))
+    /* Portable report theme: same workspace palette, no remote font/assets. */
+    @media screen {
+      :root { color-scheme: dark; }
+      body { background:#0a101b; color:#f0f2f5; font-family:system-ui,sans-serif; }
+      .page { background:#111c2c; border:1px solid #26354c; border-radius:8px; box-shadow:none; }
+      .hd { background:#111c2c; border-bottom:1px solid #26354c; color:#f0f2f5; }
+      .hd .sub,.stat span,.muted,.sec h4,.bar,.foot { color:#a5abb6; }
+      h2,.file-head h3,.sig b { color:#f0f2f5; }
+      ul,table.kv td,table.kv th { color:#c4c9d2; }
+      .stat,.sec,.remed,.foot { background:#121419; border-color:#26354c; border-radius:6px; }
+      .card { border-color:#26354c; border-radius:6px; }
+      .sig { border-left:0; border-bottom:1px solid #26354c; padding:12px 0; }
+      .track { background:#343b47; }.track i { background:#69efd0; }
+      table.kv tr + tr th,table.kv tr + tr td { border-color:#26354c; }
+      a { color:#b6d0ff; }
+    }
+    @media (max-width:500px) { .page { margin:12px; } .grid { padding:16px; } .bar { grid-template-columns:100px 1fr 24px; } .file-head { flex-wrap:wrap; } .hd h1 { font-size:24px; } }
+    """.replace("#RISK", risk_color)
 
     html = [
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",

@@ -6,8 +6,15 @@
     return `${apiBase()}${path.startsWith("/") ? path : `/${path}`}`;
   }
 
+  function sameOriginEngine() {
+    try { return new URL(apiBase() || location.origin, location.href).origin === location.origin; }
+    catch { return false; }
+  }
+
   function apiToken() {
-    return String(window.SCRIPTSENTRY_API_TOKEN || sessionStorage.getItem("scriptsentry_engine_token") || "").trim();
+    // Reuse assessment pairing only for this origin, never a remote override.
+    const shared = sameOriginEngine() ? sessionStorage.getItem("scriptsentry_token") : "";
+    return String(window.SCRIPTSENTRY_API_TOKEN || shared || sessionStorage.getItem("scriptsentry_engine_token") || "").trim();
   }
 
   /* Hosted (GitHub Pages) vs local engine page.
@@ -142,9 +149,11 @@
     if (token) {
       sessionStorage.setItem("scriptsentry_engine_token", token);
       window.SCRIPTSENTRY_API_TOKEN = token;
+      if (sameOriginEngine()) sessionStorage.setItem("scriptsentry_token", token);
     } else {
       sessionStorage.removeItem("scriptsentry_engine_token");
       window.SCRIPTSENTRY_API_TOKEN = "";
+      if (sameOriginEngine()) sessionStorage.removeItem("scriptsentry_token");
     }
     backendChecked = false;
   }
@@ -199,12 +208,17 @@
       const res = await fetch(apiUrl("/api/health"), { cache: "no-store", signal: controller.signal });
       if (res.ok) {
         const health = await res.json().catch(() => ({}));
-        if (health.auth_required && !apiToken()) {
+        let paired = !health.auth_required;
+        if (health.auth_required && apiToken()) {
+          const probe = await fetch(apiUrl("/api/history?limit=1"), { headers: authHeaders(), cache: "no-store", signal: controller.signal });
+          paired = probe.ok;
+        }
+        if (!paired) {
           backendConnected = false;
           backendChecked = true;
-          lastHealth = null;
+          lastHealth = health;
           renderConsoleCaps();
-          setEngineStatus("checking", "Engine online · pairing token required");
+          setEngineStatus("checking", "Engine online · pairing required");
           return false;
         }
         backendConnected = true;
@@ -242,7 +256,7 @@
     if (!cap) return;
     if (!backendConnected || !lastHealth) {
       strip.hidden = false;
-      cap.innerHTML = svgIcon("plug") + " Start the engine first — see the 2-minute guide";
+      cap.innerHTML = svgIcon("plug") + (lastHealth ? " Engine is running — pair it in Engine setup" : " Start the engine first — see the 2-minute guide");
       cap.classList.add("is-off");
       cap.title = "This page is only the interface. The actual scanner runs on YOUR machine. Click for the setup guide: download one file, run one command, paste the token it prints.";
       if (!cap.dataset.wired) {

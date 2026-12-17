@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScriptSentry VAPT — Vulnerability Assessment &amp; Penetration Testing Console</title>
+  <meta name="description" content="Configure authorized assessments, inspect engine coverage, and review scan evidence in one workspace." />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0a101b" />
+  <meta name="author" content="Amit Pal" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="index, follow" />
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="manifest" href="/assets/site.webmanifest" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="ScriptSentry VAPT" />
+  <meta property="og:title" content="ScriptSentry — Assessment workspace" />
+  <meta property="og:description" content="Authorized testing with explicit engine coverage and reviewable evidence." />
+  <meta property="og:image" content="../assets/og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: data: http://127.0.0.1:* http://localhost:* https:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none';" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/vapt/vapt.css" />
+  <script src="/config.js"></script>
+</head>
+<body class="workspace" data-surface="assessment">
+  <a class="skip-link" href="#console">Skip to Console</a>
+
+  <header class="site-header" id="site-header">
+    <div class="header-inner">
+      <a class="brand" href="../home/" aria-label="ScriptSentry home">
+        <span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <defs><linearGradient id="ssMark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#69efd0"/><stop offset="1" stop-color="#92bfff"/></linearGradient></defs>
+          <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="none" stroke="url(#ssMark)" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="m13 12-4 4 4 4m6-8 4 4-4 4m-2-9-2 10" fill="none" stroke="#f0f2f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg></span>
+        <span class="brand-text"><span class="brand-name">ScriptSentry</span><span class="sub">Security workspace</span></span>
+      </a>
+      <button class="quick-switch" id="quick-switch" type="button" aria-label="Quick switch" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Quick switch</span><kbd>Ctrl K</kbd></button>
+      <nav class="site-nav" id="site-nav" aria-label="Workspace">
+        <span class="nav-label">Workspace</span>
+        <a href="../vapt/" class="is-active" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 10v10"/></svg>Assessments</a>
+        <a href="../vapt/#history-section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6M12 7v5l3 2"/></svg>Scan history</a>
+        <span class="nav-label">Tools</span>
+        <a href="../tool/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/></svg>JS analyzer <span class="beta-label">Beta</span></a>
+        <span class="nav-label">Resources</span>
+        <a href="../home/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8M6 9v12h12V9m-9 12v-7h6v7"/></svg>Project overview</a>
+        <a href="../help/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3h.01"/></svg>Help &amp; methodology</a>
+        <a href="../rules/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 12h8M8 17h5"/></svg>Rule reference</a>
+        <a href="../changelog/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6M12 7v5l3 2"/></svg>Changelog</a>
+      </nav>
+      <div class="header-actions"><button class="engine-pill" id="engine-status" type="button" title="Engine status and connection">
+          <span class="pulse-dot" id="engine-dot" aria-hidden="true"></span>
+          <span class="engine-text" id="engine-status-text">Checking engine…</span>
+        </button></div>
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open Navigation Menu"><span class="nav-toggle-bars" aria-hidden="true"></span></button>
+    </div>
+    <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+  </header>
+
+  <main class="wrap wrap--wide" id="main">
+    <div class="workspace-topbar"><span>Workspace <span aria-hidden="true">/</span> <b>Assessments</b></span><a href="/help/">Testing methodology <span aria-hidden="true">↗</span></a></div>
+    <section class="workspace-heading" id="top">
+      <div><span class="studio-eyebrow"><span aria-hidden="true"></span> YOUR SECURITY WORKSPACE</span><h1 id="workspace-title">Less noise.<br><span>More clarity.</span></h1><p>Start an assessment. Follow the evidence.<br class="desktop-break"> Turn machine signals into informed decisions.</p></div>
+      <div class="heading-actions"><span class="local-badge"><span aria-hidden="true"></span> Self-hosted · your infrastructure</span><button class="btn ghost" id="edit-setup" type="button" hidden>Edit configuration <span aria-hidden="true">↗</span></button></div>
+    </section>
+    <div class="assessment-layout">
+    <div class="assessment-main">
+    <!-- Console -->
+    <section class="tool-section" id="console">
+      <div class="console vapt-console">
+        <div class="console-head">
+          <div class="studio-console-title"><span class="studio-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 21 7v6c0 5-9 9-9 9S3 18 3 13V7z"/><path d="m8 12 3 3 5-6"/></svg></span><div><h2 class="console-title">New assessment</h2><p>Your target. Your scope. Your rules.</p></div></div><span class="draft-badge">01 / Configure</span>
+        </div>
+
+        <div class="vapt-form">
+          <div class="vapt-field vapt-field--target">
+            <label for="target-input"><span class="field-step">01</span> Where are we looking?</label>
+            <div class="vapt-target-row">
+              <input id="target-input" aria-label="Target URL or IP address" type="text" placeholder="https://app.example.com" autocomplete="off" spellcheck="false" />
+            </div>
+            <p class="vapt-hint">Only scan systems you own or have explicit permission to test. Private/reserved IPs are blocked unless the engine allows them.</p>
+          </div>
+
+          <details class="vapt-field vapt-field--token" id="token-field" open>
+            <summary class="pairing-summary"><span class="pairing-unpaired">Connect your engine</span><span class="pairing-connected">✓ Engine paired</span><span class="pairing-manage">Manage pairing ↗</span></summary>
+            <label for="pairing-token">Engine pairing token <span class="vapt-hint" style="display:inline">— printed by <code>server.py</code> on startup</span></label>
+            <div class="vapt-target-row">
+              <input id="pairing-token" type="password" placeholder="Paste the pairing token once per browser session" autocomplete="off" spellcheck="false" />
+              <button class="btn ghost" id="save-token" type="button">Pair</button>
+            </div>
+            <p class="vapt-hint" id="token-hint">Stored in this tab's sessionStorage only. Sent only to the configured ScriptSentry engine.</p>
+          </details>
+
+          <div class="vapt-grid">
+            <div class="vapt-field">
+              <label><span class="field-step">02</span> Choose your approach</label>
+              <div class="pill-group" id="scan-type" role="radiogroup" aria-label="Scan type">
+                <button class="pill is-active" data-type="full" role="radio" aria-checked="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Combined assessment</span><small>The connected picture</small></button>
+                <button class="pill" data-type="recon" role="radio" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M8 10h5m-2.5-2.5v5"/></svg><span>Quick Recon</span><small>Map the attack surface</small></button>
+                <button class="pill" data-type="vuln" role="radio" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 4v6c0 5-9 9-9 9S3 18 3 13V7zM12 8v5m0 3h.01"/></svg><span>Web Vuln Scan</span><small>Inspect web weaknesses</small></button>
+                <button class="pill" data-type="fuzz" role="radio" aria-checked="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 3h8v12H4zM8 13h8m-8 3h5"/></svg><span>Fuzz Only</span><small>Discover hidden content</small></button>
+              </div>
+              <p class="vapt-hint" id="scan-type-hint">Recon, web checks and content discovery. Add JavaScript analysis below when needed; coverage is not exhaustive.</p>
+            </div>
+            <div class="vapt-field">
+              <label for="profile-select">Profile</label>
+              <select id="profile-select">
+                <option value="fast">Fast — quick check</option>
+                <option value="balanced" selected>Balanced — recommended</option>
+                <option value="thorough">Thorough — deep scan</option>
+              </select>
+              <p class="vapt-hint">Controls ports, fuzz wordlist size, timeouts, and request caps.</p>
+            </div>
+            <div class="vapt-field">
+              <label>Included modules <span class="field-optional">Customize your coverage</span></label>
+              <div class="check-group">
+                <label><input type="checkbox" id="mod-recon" checked /> Recon</label>
+                <label><input type="checkbox" id="mod-vuln" checked /> Vuln scan</label>
+                <label><input type="checkbox" id="mod-fuzz" checked /> Fuzzing</label>
+                <label><input type="checkbox" id="mod-js" /> JavaScript analysis (optional) <span class="beta-label">Beta</span></label>
+              </div>
+              <p class="vapt-hint">Modules follow the preset. JavaScript analysis is opt-in: inspect client-side endpoints, secret candidates and data flows alongside other findings.</p>
+
+            </div>
+          </div>
+
+          <details class="scan-advanced" id="scan-advanced"><summary><span><b>Fine-tune your assessment</b><small>Engines, authentication, pacing &amp; evidence archive</small></span><span class="advanced-toggle" aria-hidden="true"></span></summary><div class="advanced-grid">            <div class="vapt-field">
+              <label>Scan engines</label>
+              <div class="check-group">
+                <label>Native (always on)</label>
+                <label><input type="checkbox" id="engine-nmap" /> nmap</label>
+                <label><input type="checkbox" id="engine-nuclei" /> Nuclei</label>
+              </div>
+              <p class="vapt-hint" id="engine-health">Optional engines require server-side installation. Missing engines are reported, never silently substituted.</p>
+            </div>
+            <div class="vapt-field">
+              <details>
+                <summary>Authenticated native scan</summary>
+                <label><input type="checkbox" id="auth-enabled" /> Use supplied credentials</label>
+                <label for="auth-bearer">Bearer token (without Bearer prefix)</label>
+                <input id="auth-bearer" type="password" autocomplete="off" maxlength="8185" />
+                <label for="auth-cookie">Session cookie (name=value)</label>
+                <input id="auth-cookie" type="password" autocomplete="off" maxlength="8192" />
+                <label for="auth-verify-path">Protected verification path</label>
+                <input id="auth-verify-path" type="text" placeholder="/api/me" autocomplete="off" />
+                <label for="auth-marker">Literal authenticated-response marker</label>
+                <input id="auth-marker" type="text" placeholder="A marker absent from anonymous responses" autocomplete="off" maxlength="256" />
+                <p class="vapt-hint">HTTPS target required (loopback HTTP lab override only).
+                  Authenticated JavaScript analysis and Nuclei are unsupported. Keep both unselected; incompatible requests are rejected, never run anonymously.
+                  Values are cleared when submitted, never saved to browser storage.
+                  Verification tests only this endpoint, not every route or role.</p>
+              </details>
+            </div>
+            <div class="vapt-field">
+              <label for="rps-input">Rate limit — requests/sec</label>
+              <input id="rps-input" type="number" min="0" max="1000" step="0.5"
+                     placeholder="unpaced" inputmode="decimal" />
+              <p class="vapt-hint">Native HTTP pacing per host; optional engines have independent budgets. Blank = unpaced.</p>
+            </div>
+<div class="vapt-field">              <label class="vapt-inline-check"><input type="checkbox" id="evidence-check" />
+                Keep raw evidence for review</label>
+              <p class="vapt-hint">Writes phase-level JSON to the engine after completion, not guaranteed full traffic captures. May contain sensitive data. No browser archive download or checkpoint recovery.</p></div></div></details>
+
+          <div class="vapt-legal" id="vapt-legal">
+            <label><input type="checkbox" id="auth-check" />
+              <span>I have <b>written authorization</b> to test this target, and I accept responsibility for this scan.</span></label>
+          </div>
+          <div class="scan-actions"><span>Findings require analyst verification.</span><div><button class="btn ghost" id="cancel-scan" type="button" hidden>Cancel scan</button><button class="btn primary" id="start-scan" type="button" disabled>Run assessment <span aria-hidden="true">→</span></button></div></div>
+
+          <div class="vapt-progress" id="vapt-progress" hidden>
+            <div class="vapt-progress-head">
+              <span id="progress-label">Starting…</span>
+              <span id="progress-pct">0%</span>
+            </div>
+            <div class="progress-track" id="scan-progressbar" role="progressbar" aria-label="Assessment progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+            <ol class="phase-steps" id="phase-steps">
+              <li data-phase="recon"><span>Recon</span></li>
+              <li data-phase="vuln"><span>Vuln scan</span></li>
+              <li data-phase="fuzz"><span>Fuzzing</span></li>
+              <li data-phase="js"><span>JS analysis</span></li>
+              <li data-phase="report"><span>Report</span></li>
+            </ol>
+            <p class="vapt-hint">Evidence review appears only when a report is returned. Failed or canceled jobs may not return an evidence report; no checkpoint recovery is available.</p>
+            <p class="vapt-log" id="vapt-log" aria-live="polite"></p>
+          </div>
+
+          <div class="vapt-error" id="vapt-error" role="alert" hidden></div>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <section id="results" tabindex="-1" hidden>
+        <div class="results-heading"><h2>Assessment results</h2><span>Machine signals · verify before acting</span></div>
+        <div class="findings-toolbar"><label for="finding-search">Filter findings<input id="finding-search" type="search" placeholder="Search title, evidence or identifier…" /></label><label for="severity-filter">Severity<select id="severity-filter"><option value="">All severities</option><option>Critical</option><option>High</option><option>Medium</option><option>Low</option><option>Info</option></select></label><p id="filter-count" aria-live="polite"></p></div>
+        <div class="vapt-summary" id="vapt-summary"></div>
+        <div class="tabs vapt-tabs" role="tablist" aria-label="Results">
+          <button class="tab is-active" data-tab="overview" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" tabindex="0">Overview</button>
+          <button class="tab" data-tab="recon" role="tab" id="tab-recon" aria-controls="panel-recon" aria-selected="false" tabindex="-1">Recon</button>
+          <button class="tab" data-tab="vuln" role="tab" id="tab-vuln" aria-controls="panel-vuln" aria-selected="false" tabindex="-1">Vulnerabilities</button>
+          <button class="tab" data-tab="fuzz" role="tab" id="tab-fuzz" aria-controls="panel-fuzz" aria-selected="false" tabindex="-1">Fuzzing</button>
+          <button class="tab" data-tab="js" role="tab" id="tab-js" aria-controls="panel-js" aria-selected="false" tabindex="-1">JS Analysis <span class="beta-label">Beta</span></button>
+          <button class="tab" data-tab="evidence" role="tab" id="tab-evidence" aria-controls="panel-evidence" aria-selected="false" tabindex="-1">Evidence</button>
+          <button class="tab" data-tab="report" role="tab" id="tab-report" aria-controls="panel-report" aria-selected="false" tabindex="-1">Report</button>
+        </div>
+        <div class="vapt-panels">
+          <div class="vapt-panel is-active" data-panel="overview" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0"></div>
+          <div class="vapt-panel" data-panel="recon" id="panel-recon" role="tabpanel" aria-labelledby="tab-recon" tabindex="0"></div>
+          <div class="vapt-panel" data-panel="vuln" id="panel-vuln" role="tabpanel" aria-labelledby="tab-vuln" tabindex="0"></div>
+          <div class="vapt-panel" data-panel="fuzz" id="panel-fuzz" role="tabpanel" aria-labelledby="tab-fuzz" tabindex="0"></div>
+          <div class="vapt-panel" data-panel="js" id="panel-js" role="tabpanel" aria-labelledby="tab-js" tabindex="0"></div>
+          <div class="vapt-panel" data-panel="evidence" id="panel-evidence" role="tabpanel" aria-labelledby="tab-evidence" tabindex="0"></div>
+          <div class="vapt-panel" data-panel="report" id="panel-report" role="tabpanel" aria-labelledby="tab-report" tabindex="0"></div>
+        </div>
+        <div class="vapt-export">
+          <span>Export:</span>
+          <button class="btn ghost btn-sm" data-export="html" type="button">HTML report</button>
+          <button class="btn ghost btn-sm" data-export="txt" type="button">TXT</button>
+          <button class="btn ghost btn-sm" data-export="json" type="button">JSON</button>
+          <button class="btn ghost btn-sm" data-export="csv" type="button">CSV</button>
+        </div>
+      </section>
+
+      <!-- History -->
+      <section class="vapt-history" id="history-section">
+        <div class="vapt-history-head">
+          <h3>Scan history</h3>
+          <button class="btn ghost btn-sm" id="refresh-history" type="button">Refresh</button>
+        </div>
+        <div id="history-list"><p class="vapt-hint">No scans yet. Completed VAPT scans appear here.</p></div>
+      </section>
+    </section>
+
+    </div>
+    <aside class="assessment-context" aria-label="Assessment setup checklist">
+      <section class="preflight" aria-labelledby="preflight-heading">
+        <div class="preflight-heading"><h2 id="preflight-heading">Before you run</h2><span id="plan-count">1 / 3 set</span></div>
+        <div class="preflight-meter" aria-hidden="true"><span id="plan-meter"></span></div>
+        <ol class="preflight-steps">
+          <li id="plan-step-target"><button class="preflight-jump" type="button" data-plan-focus="#target-input"><span class="preflight-marker" aria-hidden="true">1</span><span><b>Choose a target</b><small id="plan-target">Enter a URL or IP address</small></span><span class="preflight-arrow" aria-hidden="true">↗</span></button></li>
+          <li id="plan-step-coverage"><div class="preflight-step-label"><span class="preflight-marker" aria-hidden="true">2</span><span><b>Shape your coverage</b><small id="plan-coverage-count">3 modules selected</small></span></div>
+            <div class="preflight-modules" id="plan-modules" aria-label="Toggle assessment modules">
+              <button type="button" data-plan-module="recon" aria-pressed="true">Recon</button><button type="button" data-plan-module="vuln" aria-pressed="true">Web checks</button><button type="button" data-plan-module="fuzz" aria-pressed="true">Discovery</button><button type="button" data-plan-module="js" aria-pressed="false">JS <span class="beta-label">Beta</span></button>
+            </div>
+          </li>
+          <li id="plan-step-permission"><button class="preflight-jump" type="button" data-plan-focus="#auth-check"><span class="preflight-marker" aria-hidden="true">3</span><span><b>Confirm permission</b><small id="plan-permission">Written authorization required</small></span><span class="preflight-arrow" aria-hidden="true">↗</span></button></li>
+        </ol>
+        <div class="preflight-settings"><button type="button" data-plan-focus="#profile-select"><span id="plan-profile">Balanced</span><span aria-hidden="true">↗</span></button><button type="button" data-plan-focus="#engine-nmap"><span id="plan-engines">Native</span><span aria-hidden="true">↗</span></button></div>
+        <details class="preflight-extra"><summary>Access &amp; evidence options</summary><dl><div><dt>Access</dt><dd id="plan-access">Unauthenticated</dd></div><div><dt>Archive</dt><dd id="plan-archive">Not requested</dd></div></dl><button type="button" data-plan-focus="#auth-enabled">Change options <span aria-hidden="true">↗</span></button></details>
+        <div class="preflight-action"><p id="plan-readiness" role="status" aria-live="polite">2 steps left. Add your target.</p><button class="btn primary" id="plan-next" type="button">Add a target <span aria-hidden="true">→</span></button></div>
+        <p class="preflight-boundary">Setup checklist—not a scan result. Checks run at launch.</p>
+      </section>
+      <a class="preflight-help" href="/help/">Testing boundaries <span aria-hidden="true">↗</span></a>
+    </aside>
+    </div>
+    <footer class="site-footer">
+      <p>Scans execute on your configured engine and contact the authorized target. Findings are triage signals — verify before acting.</p>
+      <p><a href="/help/">Help &amp; methodology</a> · <a href="/tool/">JS analyzer</a> · <a href="/home/">Overview</a></p>
+    </footer>
+  </main>
+
+  <script src="../shell.js"></script>
+  <script src="../evidence.js"></script>
+  <script src="/vapt/app.js"></script>
+</body>
+</html>

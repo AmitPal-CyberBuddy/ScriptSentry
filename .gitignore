@@ -18,3 +18,9 @@ reports/
 .vscode/
 .idea/
 .coverage
+
+# Local scanner builds, downloads and engine smoke artifacts (never shipped)
+.cache/
+
+# Operator-managed local test credentials; never commit real sessions.
+.secrets/

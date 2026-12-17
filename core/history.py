@@ -165,6 +165,28 @@ def fingerprint(finding):
             source = source or left
             sink = sink or right
             break
+    # A VAPT finding is identified by (id, phase, title): it has no file or
+    # source->sink pair. The prefix keeps that shape disjoint from the JS
+    # analyzer's, whose hash must stay byte-identical (baselines and stored
+    # triage decisions depend on it).
+    if finding.get("phase") and not finding.get("file"):
+        if finding.get("location"):
+            # Structured VAPT observations must not share decisions across
+            # endpoints/hosts or engines. Legacy location-less identities stay
+            # byte-identical; do not migrate their decisions onto new evidence.
+            from core.vapt_correlation import canonical_location
+            raw = json.dumps(["vapt-location-v2", finding.get("engine") or "native",
+                finding.get("id") or finding.get("type"), finding.get("phase"),
+                canonical_location(finding["location"]) or finding["location"],
+                finding.get("title"), finding.get("matcher_name")],
+                separators=(",", ":"))
+            return hashlib.sha1(raw.encode("utf-8", errors="replace")).hexdigest()
+        raw = "vapt|" + "|".join((
+            part(finding.get("id") or finding.get("type")),
+            part(finding.get("phase")),
+            part(finding.get("title")),
+        ))
+        return hashlib.sha1(raw.encode("utf-8", errors="replace")).hexdigest()
     raw = "|".join((
         part(finding.get("id") or finding.get("type")),
         part(finding.get("file")),
@@ -175,8 +197,53 @@ def fingerprint(finding):
     return hashlib.sha1(raw.encode("utf-8", errors="replace")).hexdigest()
 
 
+def _vapt_rows(results):
+    """Rows for a consolidated VAPT report (a flat ``findings`` list).
+
+    The JS analyzer stores one document per file, so ``_finding_rows`` walks
+    ``{file: {"findings": [...]}}``. A VAPT report has no file dimension: it
+    is a single list with a ``phase`` per finding. Without this branch every
+    VAPT scan recorded zero findings -- history showed "0 finding(s)" and
+    diffing could never see a regression.
+    """
+    rows = []
+    findings = results.get("findings")
+    if not isinstance(findings, list):
+        return rows
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        # Identity: a VAPT finding has a `phase`, not a `file`. Writing the
+        # phase into `file` to reuse the shared fingerprint made the history
+        # row and the report's own finding hash differently, so a triage
+        # decision addressed by the report could never be found again.
+        entry = dict(finding)
+        entry["file"] = ""
+        if isinstance(entry.get("evidence"), str):
+            # `fingerprint` reads source->sink pairs from list evidence; keep
+            # the text on `sink` so identity survives a re-run's byte jitter.
+            entry.setdefault("sink", entry["evidence"][:120])
+        rows.append((
+            fingerprint(entry),
+            {
+                "finding_id": str(entry.get("id") or "")[:120],
+                "severity": str(entry.get("severity") or "")[:12],
+                "confidence": str(entry.get("confidence") or "")[:12],
+                "title": str(entry.get("title") or "")[:200],
+                "file": str(entry.get("file") or "")[:200],
+                "detail": str(entry.get("evidence") or "")[:200],
+                "observation": 0,
+            },
+        ))
+        if len(rows) >= MAX_FINDINGS_PER_SCAN:
+            break
+    return rows
+
+
 def _finding_rows(results):
     """Flatten a raw results dict into (fingerprint, row) tuples."""
+    if isinstance(results.get("findings"), list):
+        return _vapt_rows(results)
     rows = []
     for key, document in results.items():
         if key.startswith("__") or not isinstance(document, dict):

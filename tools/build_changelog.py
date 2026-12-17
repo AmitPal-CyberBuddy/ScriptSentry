@@ -25,6 +25,7 @@ changelog page too, without anyone having to remember to copy it over.
 from __future__ import annotations
 
 import html
+import site_shell
 import re
 import sys
 from pathlib import Path
@@ -230,18 +231,7 @@ def relink(chrome: str) -> str:
 
 
 def adapt_header(header: str) -> str:
-    header = relink(header)
-    header, swaps = PILL_RE.subn("", header)
-    if swaps != 1:
-        raise SystemExit(f"Expected one engine pill in the header, removed {swaps}.")
-    # The landing page's nav skips Setup (it is hero/footer territory there);
-    # on a standalone page the nav is the whole site, so it belongs in the list.
-    if CONNECT_NAV_LINK not in header:
-        raise SystemExit("Could not find the Connect link in the header nav.")
-    header = header.replace(
-        CONNECT_NAV_LINK, SETUP_NAV_LINK + "\n        " + CONNECT_NAV_LINK
-    )
-    return header
+    return site_shell.render_header("changelog")
 
 
 def adapt_footer(footer: str) -> str:
@@ -324,11 +314,7 @@ def build() -> str:
 -->
 <html lang="en">
 {head}
-<body>
-  <canvas id="particles" aria-hidden="true"></canvas>
-  <div class="bg-glow bg-glow-1"></div>
-  <div class="bg-glow bg-glow-2"></div>
-  <div class="bg-glow bg-glow-3"></div>
+<body class="workspace">
   <a class="skip-link" href="#main">Skip to Content</a>
 
 {header}
@@ -351,6 +337,7 @@ def build() -> str:
 
 {footer}
 
+  <script src="../shell.js"></script>
   <script src="../app.js"></script>
 </body>
 </html>

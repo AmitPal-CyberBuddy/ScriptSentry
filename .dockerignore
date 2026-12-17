@@ -16,3 +16,7 @@ output
 reports
 *.egg-info
 .DS_Store
+
+.cache
+
+.secrets

@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ScriptSentry — Privacy-First JavaScript Security & Behavior Intelligence</title>
-  <meta name="description" content="ScriptSentry is a free, privacy-first JavaScript security analyzer. Paste code, upload files or scan a URL and explore secrets, DOM XSS flows, attack surface, obfuscation and third-party behavior — 100% locally, on your own machine." />
+  <title>ScriptSentry — Evidence-first security assessments</title>
+  <meta name="description" content="Authorized security assessments: recon, web checks, content discovery and optional JavaScript analysis, with explicit coverage and reviewable evidence." />
   <meta name="color-scheme" content="dark" />
-  <meta name="theme-color" content="#060a13" />
+  <meta name="theme-color" content="#0a101b" />
   <meta name="author" content="Amit Pal" />
   <meta name="referrer" content="no-referrer" />
   <meta name="robots" content="index, follow" />
@@ -21,131 +21,80 @@
   <!-- Open Graph / Twitter -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="ScriptSentry" />
-  <meta property="og:title" content="ScriptSentry — Watch every line. Detect every risk." />
-  <meta property="og:description" content="Free, privacy-first JavaScript security &amp; script-behavior intelligence. Runs locally — your code never leaves your machine." />
+  <meta property="og:title" content="ScriptSentry — Evidence-first security assessments" />
+  <meta property="og:description" content="Authorized security assessments: recon, web checks, content discovery and optional JavaScript analysis, with explicit coverage and reviewable evidence." />
   <meta property="og:image" content="../assets/og-card.png" />
   <meta property="og:image:alt" content="ScriptSentry — privacy-first JavaScript security analyzer" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="ScriptSentry — Watch every line. Detect every risk." />
-  <meta name="twitter:description" content="Free, privacy-first JavaScript security &amp; script-behavior intelligence. Runs locally — your code never leaves your machine." />
+  <meta name="twitter:title" content="ScriptSentry — Evidence-first security assessments" />
+  <meta name="twitter:description" content="Authorized security assessments: recon, web checks, content discovery and optional JavaScript analysis, with explicit coverage and reviewable evidence." />
   <meta name="twitter:image" content="../assets/og-card.png" />
 
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: data: http://127.0.0.1:* http://localhost:* https:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none';" />
   <link rel="stylesheet" href="../styles.css" />
   <script src="../config.js"></script>
 </head>
-<body>
-  <canvas id="particles" aria-hidden="true"></canvas>
-  <div class="bg-glow bg-glow-1"></div>
-  <div class="bg-glow bg-glow-2"></div>
-  <div class="bg-glow bg-glow-3"></div>
+<body class="workspace">
   <a class="skip-link" href="#main">Skip to Content</a>
 
   <!-- ============================ Header ============================ -->
   <header class="site-header" id="site-header">
     <div class="header-inner">
-      <a class="brand" href="#top" aria-label="ScriptSentry home">
-        <span class="mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" role="img" aria-hidden="true" focusable="false">
-            <defs>
-              <linearGradient id="ssMark" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#22d3ee" />
-                <stop offset="1" stop-color="#a78bfa" />
-              </linearGradient>
-            </defs>
-            <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="url(#ssMark)" opacity=".16" />
-            <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="none" stroke="url(#ssMark)" stroke-width="2.2" stroke-linejoin="round" />
-            <g fill="none" stroke="#eaf6ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M13.2 12.4 9.8 16l3.4 3.6" />
-              <path d="M18.8 12.4 22.2 16l-3.4 3.6" />
-              <path d="M17.3 11.2 14.7 20.8" />
-            </g>
-          </svg>
-        </span>
-        <span class="brand-text">
-          <span class="brand-name">ScriptSentry</span>
-          <span class="sub">JS Intelligence Studio</span>
-        </span>
+      <a class="brand" href="../home/" aria-label="ScriptSentry home">
+        <span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <defs><linearGradient id="ssMark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#69efd0"/><stop offset="1" stop-color="#92bfff"/></linearGradient></defs>
+          <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="none" stroke="url(#ssMark)" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="m13 12-4 4 4 4m6-8 4 4-4 4m-2-9-2 10" fill="none" stroke="#f0f2f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg></span>
+        <span class="brand-text"><span class="brand-name">ScriptSentry</span><span class="sub">Security workspace</span></span>
       </a>
-
-      <div class="nav-current" id="nav-current" aria-hidden="true"></div>
-      <nav class="site-nav" id="site-nav" aria-label="Main">
-        <a href="#features">What It Finds</a>
-        <a href="#how">How It Works</a>
-        <a href="#trust">Trust</a>
-        <a href="#connect">Connect</a>
+      <button class="quick-switch" id="quick-switch" type="button" aria-label="Quick switch" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Quick switch</span><kbd>Ctrl K</kbd></button>
+      <nav class="site-nav" id="site-nav" aria-label="Workspace">
+        <span class="nav-label">Workspace</span>
+        <a href="../vapt/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 10v10"/></svg>Assessments</a>
+        <a href="../vapt/#history-section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6M12 7v5l3 2"/></svg>Scan history</a>
+        <span class="nav-label">Tools</span>
+        <a href="../tool/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/></svg>JS analyzer <span class="beta-label">Beta</span></a>
+        <span class="nav-label">Resources</span>
+        <a href="../home/" class="is-active" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8M6 9v12h12V9m-9 12v-7h6v7"/></svg>Project overview</a>
+        <a href="../help/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3h.01"/></svg>Help &amp; methodology</a>
+        <a href="../rules/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 12h8M8 17h5"/></svg>Rule reference</a>
+        <a href="../changelog/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6M12 7v5l3 2"/></svg>Changelog</a>
       </nav>
-
-      <div class="header-actions">
-        <button class="engine-pill" id="engine-status" type="button"
-                title="Local engine status — click to open the setup guide">
+      <div class="header-actions"><button class="engine-pill" id="engine-status" type="button" title="Engine status and connection">
           <span class="pulse-dot" id="engine-dot" aria-hidden="true"></span>
-          <span class="engine-text" id="engine-status-text">Checking local engine…</span>
-        </button>
-        <a class="btn btn-sm go-to-tool" href="../tool/"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Go to tool</a>
-      </div>
-      <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false"
-              aria-controls="site-nav" aria-label="Open Navigation Menu">
-        <span class="nav-toggle-bars" aria-hidden="true"></span>
-      </button>
+          <span class="engine-text" id="engine-status-text">Checking engine…</span>
+        </button></div>
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open Navigation Menu"><span class="nav-toggle-bars" aria-hidden="true"></span></button>
     </div>
     <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
   </header>
 
   <main class="wrap" id="main">
+    <div class="workspace-topbar">Resources / Project overview</div>
     <!-- ============================ Hero ============================ -->
     <section class="hero" id="top">
       <div>
-        <span class="eyebrow">Free · Open source · Runs on your machine</span>
-        <h1>Watch every line.<br /><span class="h1-accent">Detect every risk.</span></h1>
-        <p class="hero-lede">
-          A privacy-first JavaScript security analyzer for people who read other
-          people&rsquo;s bundles. Paste a snippet, drop your files, or point it at a live
-          URL &mdash; then explore the secrets, crypto keys, API calls, storage, DOM
-          risks, obfuscation and data flows it hides. All of it runs on your machine.
-        </p>
+        <h1>Assess the surface.<br /><span class="h1-accent">Follow the evidence.</span></h1>
+        <p class="hero-lede">One workspace for authorized security assessments. Map services, check web
+          configurations, discover exposed content, and optionally analyze client-side JavaScript.
+          Review what each engine actually tested before you triage or export a finding.</p>
         <div class="hero-cta">
-          <a class="btn btn-lg" href="../tool/"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Open the Analyzer</a>
+          <a class="btn btn-lg" href="../vapt/"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> New assessment</a>
           <button class="btn btn-lg ghost" id="hero-setup" type="button"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Setup Guide</button>
         </div>
-        <div class="badges" aria-label="Capabilities at a glance">
-          <span class="badge">100% local analysis</span>
-          <span class="badge">evidence-weighted scoring</span>
-          <span class="badge">crypto &amp; key hunts</span>
-          <span class="badge">API surface mapping</span>
-          <span class="badge">scan history &amp; diffing</span>
-          <span class="badge">local-model AI notes</span>
-        </div>
+        <div class="badges" aria-label="Assessment capabilities"><span class="badge">Recon &amp; services</span><span class="badge">Web checks</span><span class="badge">Content discovery</span><span class="badge">Optional JS analysis</span><span class="badge">Evidence &amp; triage</span></div>
       </div>
 
       <!-- The anchor: a static instrument card in the report's own language -->
-      <aside class="hero-signal" aria-label="Example of a ScriptSentry report signal">
-        <div class="signal-head"><b>Live signal</b><span>demo report</span></div>
-        <div class="signal-risk">
-          <span class="signal-verdict">CRITICAL</span>
-          <span class="signal-sub">score 86 &middot; checkout.bundle.js</span>
-        </div>
-        <div class="signal-bars" aria-hidden="true">
-          <span class="signal-bar"><span>critical</span><span class="track"><span class="fill" style="width:72%;background:var(--danger)"></span></span><span class="n">4</span></span>
-          <span class="signal-bar"><span>high</span><span class="track"><span class="fill" style="width:46%;background:var(--warning)"></span></span><span class="n">9</span></span>
-          <span class="signal-bar"><span>medium</span><span class="track"><span class="fill" style="width:28%;background:var(--primary)"></span></span><span class="n">14</span></span>
-        </div>
-        <ul class="signal-list">
-          <li><span class="fid">dom_xss</span> location.search &rarr; innerHTML (confirmed)</li>
-          <li><span class="fid">secret</span> sk_live_&hellip; validates against provider format</li>
-          <li><span class="fid">open_redirect</span> ?next= &rarr; external host</li>
-        </ul>
-        <div class="signal-foot"><span>6 files &middot; tree-sitter AST</span><span class="ok">nothing left your machine</span></div>
-      </aside>
+
     </section>
 
     <div class="notice-grid">
       <div class="notice-card privacy fade-up">
         <div class="notice-ico"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
         <div>
-          <b>Private by design.</b> This page is only the interface. I never see what you
-          analyze &mdash; the work happens on <b>your</b> machine, by the local engine listening
-          on <code>localhost</code>. No uploads, no cloud, no account.
+          <b>Private by design.</b> This page is the interface. Assessment work runs on your configured engine and contacts the authorized target. No project account or cloud upload is required.
         </div>
       </div>
       <div class="notice-card legal fade-up">
@@ -160,82 +109,12 @@
 
     <!-- ============================ What it finds ============================ -->
     <section class="section" id="features">
-      <div class="feature-grid">
-        <div class="feature-rail">
-          <div class="section-head">
-            <span class="section-kicker">01 — Capabilities</span>
-            <h2>What It Finds</h2>
-            <p>
-              Not just dangerous strings &mdash; what the scripts actually <em>do</em>: what they read,
-              where that data can go, which third parties are involved, and how risky that
-              behavior is.
-            </p>
-            <span class="index-count">10 capabilities &middot; one engine &middot; zero uploads</span>
-            <dl class="rail-facts">
-              <div><dt>engine</dt><dd>tree-sitter AST, esprima fallback</dd></div>
-              <div><dt>exports</dt><dd>HTML &middot; TXT &middot; CSV &middot; SARIF &middot; JSON &middot; OpenAPI</dd></div>
-              <div><dt>memory</dt><dd>local scan history, build-over-build diffs</dd></div>
-              <div><dt>ai notes</dt><dd>Ollama &middot; LM Studio &middot; llama.cpp (optional)</dd></div>
-              <div><dt>privacy</dt><dd>pairing-token API, nothing leaves localhost</dd></div>
-            </dl>
-          </div>
-        </div>
-
-        <div class="feature-index">
-          <article class="feature-card">
-            <span class="feature-num">01</span>
-            <h3>Secrets &amp; Credentials</h3>
-            <p>JWTs, API keys, auth headers, crypto keys and IVs &mdash; filtered so placeholders and template markers don't cry wolf, and every candidate is validated against its provider's key format before it is graded.</p>
-          </article>
-          <article class="feature-card">
-            <span class="feature-num">02</span>
-            <h3>Real DOM-XSS &amp; Redirects</h3>
-            <p>Source&rarr;sink taint analysis: <code>location</code>, <code>postMessage</code>, storage, cookies and forms flowing into <code>innerHTML</code>, <code>eval</code> or a redirect.</p>
-          </article>
-          <article class="feature-card">
-            <span class="feature-num">03</span>
-            <h3>Data Exfiltration</h3>
-            <p>Sensitive reads correlated with external or third-party destinations, WebSockets, SSE and beacon calls.</p>
-          </article>
-          <article class="feature-card">
-            <span class="feature-num">04</span>
-            <h3>Attack Surface</h3>
-            <p>Endpoints, HTTP methods, GraphQL, parameters, headers, body fields &mdash; plus internal routes and hidden SPA hash-route hints (<code>#/admin/...</code>) &mdash; exportable as an OpenAPI-shaped API map.</p>
-          </article>
-          <article class="feature-card">
-            <span class="feature-num">05</span>
-            <h3>Dependencies &amp; Tech Stack</h3>
-            <p>Frameworks and libraries, plus framework-specific risky APIs: React <code>dangerouslySetInnerHTML</code>, Angular <code>bypassSecurityTrust*</code>, Vue <code>v-html</code>, jQuery sinks &mdash; and bundled packages matched against known-vulnerability intel.</p>
-          </article>
-          <article class="feature-card">
-            <span class="feature-num">06</span>
-            <h3>Storage &amp; Crypto Use</h3>
-            <p>localStorage / sessionStorage / cookie usage and client-side crypto routines, with key and IV material surfaced.</p>
-          </article>
-          <article class="feature-card">
-            <span class="feature-num">07</span>
-            <h3>Obfuscation</h3>
-            <p>Encoded and hidden strings, suspicious runtime calls, and minified or packed bundle detection.</p>
-          </article>
-          <article class="feature-card">
-            <span class="feature-num">08</span>
-            <h3>Scan History &amp; Diffing</h3>
-            <p>Every local scan is remembered. Read <em>&ldquo;3 new, 2 resolved since your last scan&rdquo;</em> at a glance, revisit any past report, and diff a bundle against its previous build.</p>
-          </article>
-          <article class="feature-card">
-            <span class="feature-num">09</span>
-            <h3>Runtime Evidence <span class="tag">Optional</span></h3>
-            <p>A local headless browser watches the live page: network traffic, DOM sinks, <code>eval</code>, storage and scripts loaded only at runtime. It runs <b>automatically</b> for URL scans once Chromium is installed (<code>python -m playwright install chromium</code>) &mdash; no setting to toggle; pasted code stays static.</p>
-          </article>
-          <article class="feature-card">
-            <span class="feature-num">10</span>
-            <h3>Local AI Triage Notes <span class="tag">Optional</span></h3>
-            <p>Point <code>--ai</code> at a model on your own machine (Ollama, LM Studio, llama.cpp) for a written brief of the riskiest findings. <b>CLI only</b> &mdash; the dashboard never calls a model and never asks for an API key; cloud providers stay unsupported so the privacy contract holds.</p>
-          </article>
-        </div>
-
-        <p style="margin:var(--space-md) 0 0; text-align:center"><a class="btn ghost" href="../rules/"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg> Full rule reference — every finding explained</a></p>
-        
+      <div class="section-head"><h2>One assessment, explicit coverage</h2><p>Combine the checks your engagement needs. Failed, skipped and unavailable phases stay visible; a clean report is not proof a target is secure.</p></div>
+      <div class="assessment-capabilities">
+        <article><h3>Map the exposed surface</h3><p>Inspect DNS, HTTP headers, TLS and a bounded service inventory. Optional nmap extends inventory when installed and selected.</p></article>
+        <article><h3>Check the web application</h3><p>Run targeted configuration and vulnerability checks, then discover directories, parameters and signature-matched exposed files. Optional Nuclei uses a screened HTTP template subset.</p></article>
+        <article><h3>Inspect JavaScript when it matters</h3><p>Add client-side analysis to an assessment for endpoint discovery, secret candidates and source-to-sink flows. Findings retain their phase, engine and evidence; related observations are not independent confirmation.</p><a href="../tool/">Open the focused JavaScript tool →</a></article>
+        <article><h3>Review before you report</h3><p>Inspect evidence, record analyst triage, check engine coverage and export the assessment. Severity, confidence and analyst verification answer different questions.</p><a href="../rules/">Read the JavaScript rule reference →</a></article>
       </div>
     </section>
 
@@ -244,30 +123,14 @@
       <div class="section-head">
         <span class="section-kicker">02 — Workflow</span>
         <h2>How It Works</h2>
-        <p>Three ways in, one evidence-driven pipeline, and a dashboard built for triage instead of noise.</p>
+        <p>Define an authorized scope, choose your checks, and review the evidence in one workflow.</p>
       </div>
 
       <ol class="steps">
-        <li class="step-card">
-          <span class="step-num">01</span>
-          <h3>Give It Code</h3>
-          <p>Paste JavaScript, drag &amp; drop your bundle files, or scan a URL. The engine crawls imports and bundler chunk maps to find the real script graph.</p>
-        </li>
-        <li class="step-card">
-          <span class="step-num">02</span>
-          <h3>It Profiles Behavior</h3>
-          <p>Every script gets a behavior profile: first/third-party attribution, sensitive reads, DOM and network writes, browser APIs and a 0&ndash;100 script risk score.</p>
-        </li>
-        <li class="step-card">
-          <span class="step-num">03</span>
-          <h3>Follow the Data</h3>
-          <p>Taint analysis traces source&rarr;sink paths, ranks them by evidence strength, and states the limits of every conclusion. If the app ships source maps, the analysis reads your original source instead of the minified blob.</p>
-        </li>
-        <li class="step-card">
-          <span class="step-num">04</span>
-          <h3>Triage, Then Export</h3>
-          <p>Mark findings open, needs review, confirmed, false positive or informational, then export HTML, TXT, CSV, SARIF or raw JSON &mdash; and hand the discovered API surface to your proxy as an OpenAPI map.</p>
-        </li>
+<li class="step-card"><span class="step-num">01</span><h3>Define the scope</h3><p>Enter an authorized target and choose a preset, rate budget and modules. Combined assessment starts with recon, web checks and content discovery; JavaScript analysis is opt-in.</p></li>
+<li class="step-card"><span class="step-num">02</span><h3>Choose the engines</h3><p>Native checks are the default. Select installed external engines explicitly and inspect their readiness. Existing-session authentication supports native HTTP phases only.</p></li>
+<li class="step-card"><span class="step-num">03</span><h3>Inspect the evidence</h3><p>Review findings by phase, engine and severity. Keep raw evidence when needed, and check partial coverage or skipped phases before drawing conclusions.</p></li>
+<li class="step-card"><span class="step-num">04</span><h3>Triage and export</h3><p>Verify machine signals, record analyst decisions and export HTML, TXT, JSON or CSV. Use the standalone JavaScript tool only when a focused client-side investigation is needed.</p></li>
       </ol>
     </section>
 
@@ -447,11 +310,11 @@ scriptsentry-server --port 8000</pre>
           </span>
           <span class="brand-text">
             <span class="brand-name">ScriptSentry</span>
-            <span class="sub">JS Intelligence Studio</span>
+            <span class="sub">Security workspace</span>
           </span>
         </a>
         <p>
-          Local-first JavaScript security analysis — free, open source, and it runs on your
+          Evidence-first security assessments — open source, on your
           own machine.
         </p>
       </div>
@@ -477,7 +340,7 @@ scriptsentry-server --port 8000</pre>
         target's terms of service.
       </p>
       <p class="footer-meta">
-        ScriptSentry · JS Intelligence Studio · <strong>private &amp; free</strong> ·
+        ScriptSentry · Security workspace · <strong>private &amp; free</strong> ·
         <a class="js-open-setup" href="#setup">view the setup guide</a> · no telemetry, no accounts, no cloud.
       </p>
     </div>
@@ -587,6 +450,7 @@ python3 server.py --port 8000</pre>
     </div>
   </div>
 
+  <script src="../shell.js"></script>
   <script src="../app.js"></script>
 </body>
 </html>

@@ -119,8 +119,15 @@
     return `${apiBase()}${path.startsWith("/") ? path : `/${path}`}`;
   }
 
+  function sameOriginEngine() {
+    try { return new URL(apiBase() || location.origin, location.href).origin === location.origin; }
+    catch { return false; }
+  }
+
   function apiToken() {
-    return String(window.SCRIPTSENTRY_API_TOKEN || sessionStorage.getItem("scriptsentry_engine_token") || "").trim();
+    // Reuse assessment pairing only for this origin, never a remote override.
+    const shared = sameOriginEngine() ? sessionStorage.getItem("scriptsentry_token") : "";
+    return String(window.SCRIPTSENTRY_API_TOKEN || shared || sessionStorage.getItem("scriptsentry_engine_token") || "").trim();
   }
 
   /* Hosted (GitHub Pages) vs local engine page.
@@ -255,9 +262,11 @@
     if (token) {
       sessionStorage.setItem("scriptsentry_engine_token", token);
       window.SCRIPTSENTRY_API_TOKEN = token;
+      if (sameOriginEngine()) sessionStorage.setItem("scriptsentry_token", token);
     } else {
       sessionStorage.removeItem("scriptsentry_engine_token");
       window.SCRIPTSENTRY_API_TOKEN = "";
+      if (sameOriginEngine()) sessionStorage.removeItem("scriptsentry_token");
     }
     backendChecked = false;
   }
@@ -312,12 +321,17 @@
       const res = await fetch(apiUrl("/api/health"), { cache: "no-store", signal: controller.signal });
       if (res.ok) {
         const health = await res.json().catch(() => ({}));
-        if (health.auth_required && !apiToken()) {
+        let paired = !health.auth_required;
+        if (health.auth_required && apiToken()) {
+          const probe = await fetch(apiUrl("/api/history?limit=1"), { headers: authHeaders(), cache: "no-store", signal: controller.signal });
+          paired = probe.ok;
+        }
+        if (!paired) {
           backendConnected = false;
           backendChecked = true;
-          lastHealth = null;
+          lastHealth = health;
           renderConsoleCaps();
-          setEngineStatus("checking", "Engine online · pairing token required");
+          setEngineStatus("checking", "Engine online · pairing required");
           return false;
         }
         backendConnected = true;
@@ -355,7 +369,7 @@
     if (!cap) return;
     if (!backendConnected || !lastHealth) {
       strip.hidden = false;
-      cap.innerHTML = svgIcon("plug") + " Start the engine first — see the 2-minute guide";
+      cap.innerHTML = svgIcon("plug") + (lastHealth ? " Engine is running — pair it in Engine setup" : " Start the engine first — see the 2-minute guide");
       cap.classList.add("is-off");
       cap.title = "This page is only the interface. The actual scanner runs on YOUR machine. Click for the setup guide: download one file, run one command, paste the token it prints.";
       if (!cap.dataset.wired) {
@@ -798,7 +812,7 @@
     initSetupLinks();
     initScrollProgress();
     initNavSpy();
-    initMobileNav();
+    if (!document.body.classList.contains("workspace")) initMobileNav();
     initHelpTips();
   }
 
@@ -2549,6 +2563,12 @@ CryptoJS.AES.encrypt(payload, key, { iv: iv, mode: CryptoJS.mode.CBC });
     return [String(evidence)];
   }
 
+  function jsEvidence(f) {
+    return window.ScriptSentryEvidence?.disclosure({ ...f, triage_status: getStatus(f) }, {
+      kind: "js", generated_at: payload?.meta?.generated_at,
+    }) || "";
+  }
+
   function renderSignals() {
     // Observations = interesting behavior that is not a proven vulnerability:
     // coarse risk signals plus informational/sanitized findings. This keeps
@@ -2563,9 +2583,9 @@ CryptoJS.AES.encrypt(payload, key, { iv: iv, mode: CryptoJS.mode.CBC });
       const color = sevColor[s.severity] || "#22d3ee";
       return `<li style="animation-delay:${i * 0.04}s">
         <span class="risk-dot" style="color:${isFlow ? "#fb7185" : color}"></span>
-        <span><b>${escapeHtml(s.title || s.id)}</b> · ${escapeHtml(s.file || "")}<br>
+        <div class="finding-content"><b>${escapeHtml(s.title || s.id)}</b> · ${escapeHtml(s.file || "")}<br>
         <span style="color:#8ea2c1">${escapeHtml(evidenceList(s.evidence).slice(0, 2).join(" · "))}</span>
-        <span class="quality-chip">${escapeHtml(s.confidence || "low")} confidence</span></span>
+        <span class="quality-chip">${escapeHtml(s.confidence || "low")} confidence</span>${jsEvidence(s)}</div>
       </li>`;
     });
 
@@ -2573,12 +2593,13 @@ CryptoJS.AES.encrypt(payload, key, { iv: iv, mode: CryptoJS.mode.CBC });
       const color = sevColor[f.severity] || "#22d3ee";
       return `<li style="animation-delay:${(signalHtml.length + i) * 0.04}s">
         <span class="risk-dot" style="color:${color}"></span>
-        <span><b>${escapeHtml(f.type || f.id)}</b> · ${escapeHtml(f.file || "")}<br>
-        <span style="color:#8ea2c1">${escapeHtml(f.sink || (Array.isArray(f.evidence) ? f.evidence.join(" ") : f.evidence) || "")}</span></span>
+        <div class="finding-content"><b>${escapeHtml(f.type || f.id)}</b> · ${escapeHtml(f.file || "")}<br>
+        <span style="color:#8ea2c1">${escapeHtml(f.sink || (Array.isArray(f.evidence) ? f.evidence.join(" ") : f.evidence) || "")}</span>${jsEvidence(f)}</div>
       </li>`;
     });
 
     const rows = signalHtml.concat(findingHtml);
+    if (signals.length > 14 || observationFindings.length > 10) rows.push(`<li class="truncation-note">Showing up to 14 signals and 10 observation findings. The report export contains the supplied observation payload.</li>`);
     $("#risk-signals").innerHTML = rows.length
       ? rows.join("")
       : `<li><span class="risk-dot" style="color:#34d399"></span><span>No security observations raised. This scan found only routine code patterns.</span></li>`;
@@ -2701,6 +2722,7 @@ CryptoJS.AES.encrypt(payload, key, { iv: iv, mode: CryptoJS.mode.CBC });
     ].filter(([, v]) => v && v.length);
 
     panel.innerHTML = `
+      <p class="evidence-footnote">Runtime capture covers one bounded visit, not every application state or role. Lists below are capped display summaries; use the JSON export for supplied events. Captured activity is not automatically exploit confirmation.</p>
       <div class="finding-grid" style="margin-bottom:14px">
         ${metrics.map(([n, v, color]) => `<div class="finding-chip"><span class="chip-title" style="color:${color}">${escapeHtml(n)}</span><div>${escapeHtml(v)}</div></div>`).join("")}
       </div>
@@ -2783,11 +2805,11 @@ CryptoJS.AES.encrypt(payload, key, { iv: iv, mode: CryptoJS.mode.CBC });
           const limits = (flow.limitations || []).slice(0, 2).map((l) => `<br><span style="color:#fbbf24;font-size:11px">${svgIcon("alert")} ${escapeHtml(l)}</span>`).join("");
           return `<li style="animation-delay:${i * 0.04}s">
             <span class="risk-dot" style="color:${color}"></span>
-            <span><b>${escapeHtml(flow.type || "Source→sink flow")}</b> · ${escapeHtml(STATUS_LABEL[getStatus(flow)] || flow.status || "open")} · conf ${escapeHtml(CONF_LABEL[flow.confidence] || flow.confidence || "?")} · ${escapeHtml(flow.file || "")} ${flow.line ? `· L${flow.line}` : ""}
+            <div class="finding-content"><b>${escapeHtml(flow.type || "Source→sink flow")}</b> · ${escapeHtml(STATUS_LABEL[getStatus(flow)] || flow.status || "open")} · conf ${escapeHtml(CONF_LABEL[flow.confidence] || flow.confidence || "?")} · ${escapeHtml(flow.file || "")} ${flow.line ? `· L${flow.line}` : ""}
             ${quality}
             <br><span style="color:#8ea2c1">source: ${escapeHtml(flow.source || "unknown")} → sink: ${escapeHtml(flow.sink || "")}</span>
             ${path ? `<br><span style="color:#c084fc">path: ${escapeHtml(path)}</span>` : ""}
-            ${limits}</span>
+            ${limits}${jsEvidence(flow)}</div>
           </li>`;
         }).join("")
       : `<li><span class="risk-dot" style="color:#22d3ee"></span><span>No source-to-sink flows detected.</span></li>`;
@@ -2978,12 +3000,13 @@ CryptoJS.AES.encrypt(payload, key, { iv: iv, mode: CryptoJS.mode.CBC });
             ? `<br><span style="color:#fbbf24;font-size:11px">${svgIcon("alert")} Analysis limit: ${escapeHtml(f.limitations[0])}</span>` : "";
           const viaMap = f.via === "source_map"
             ? ` <span title="Found by analyzing the original source code embedded in the bundle's source map" style="color:#60a5fa;font-size:11px">${svgIcon("link")} source map</span>` : "";
+          const evidence = window.ScriptSentryEvidence?.disclosure({ ...f, triage_status: getStatus(f) }, { kind: "js", generated_at: payload?.meta?.generated_at }) || "";
           return `<li style="animation-delay:${i * 0.03}s">
             <span class="risk-dot" style="color:${color}"></span>
-            <span><b>${escapeHtml(f.type || f.id || "finding")}</b> · ${escapeHtml(f.severity || "")} · conf ${escapeHtml(CONF_LABEL[f.confidence] || f.confidence || "?")} · ${escapeHtml(f.file || "")}${f.line ? ` · L${f.line}` : ""}${viaMap}<br>
+            <div class="finding-content"><b>${escapeHtml(f.type || f.id || "finding")}</b> · ${escapeHtml(f.severity || "")} · conf ${escapeHtml(CONF_LABEL[f.confidence] || f.confidence || "?")} · ${escapeHtml(f.file || "")}${f.line ? ` · L${f.line}` : ""}${viaMap}<br>
             <span style="color:#8ea2c1">${escapeHtml(f.source ? `${f.source} → ` : "")}${escapeHtml(f.sink || (Array.isArray(f.evidence) ? f.evidence.join(" ") : f.evidence) || "")}</span>
             ${quality}${limits}
-            <button class="status-chip status-${st}" data-key="${encodeURIComponent(findingKey(f))}" title="Click to cycle triage status">${escapeHtml(STATUS_LABEL[st] || st)}</button></span>
+            <button class="status-chip status-${st}" data-key="${encodeURIComponent(findingKey(f))}" title="Click to cycle triage status">${escapeHtml(STATUS_LABEL[st] || st)}</button>${evidence}</div>
           </li>`;
         }).join("") + (list.length > 80
           ? `<li class="truncation-note">Showing the first <b>80</b> of <b>${list.length}</b> matching findings — narrow the filters to see the rest.</li>`
@@ -3534,7 +3557,7 @@ CryptoJS.AES.encrypt(payload, key, { iv: iv, mode: CryptoJS.mode.CBC });
         });
       });
     });
-    $("#code-input").value = SAMPLE;
+    // Samples are opt-in; never replace a transferred request with demo code.
     $("#analyze-code").addEventListener("click", analyzeCode);
     $("#analyze-url").addEventListener("click", analyzeUrl);
     const rescanBtn = $("#rescan-compare");

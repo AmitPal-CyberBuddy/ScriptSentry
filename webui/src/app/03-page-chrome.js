@@ -255,7 +255,7 @@
     initSetupLinks();
     initScrollProgress();
     initNavSpy();
-    initMobileNav();
+    if (!document.body.classList.contains("workspace")) initMobileNav();
     initHelpTips();
   }
 

@@ -57,7 +57,7 @@
         });
       });
     });
-    $("#code-input").value = SAMPLE;
+    // Samples are opt-in; never replace a transferred request with demo code.
     $("#analyze-code").addEventListener("click", analyzeCode);
     $("#analyze-url").addEventListener("click", analyzeUrl);
     const rescanBtn = $("#rescan-compare");

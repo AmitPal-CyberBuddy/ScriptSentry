@@ -146,6 +146,12 @@
     return [String(evidence)];
   }
 
+  function jsEvidence(f) {
+    return window.ScriptSentryEvidence?.disclosure({ ...f, triage_status: getStatus(f) }, {
+      kind: "js", generated_at: payload?.meta?.generated_at,
+    }) || "";
+  }
+
   function renderSignals() {
     // Observations = interesting behavior that is not a proven vulnerability:
     // coarse risk signals plus informational/sanitized findings. This keeps
@@ -160,9 +166,9 @@
       const color = sevColor[s.severity] || "#22d3ee";
       return `<li style="animation-delay:${i * 0.04}s">
         <span class="risk-dot" style="color:${isFlow ? "#fb7185" : color}"></span>
-        <span><b>${escapeHtml(s.title || s.id)}</b> · ${escapeHtml(s.file || "")}<br>
+        <div class="finding-content"><b>${escapeHtml(s.title || s.id)}</b> · ${escapeHtml(s.file || "")}<br>
         <span style="color:#8ea2c1">${escapeHtml(evidenceList(s.evidence).slice(0, 2).join(" · "))}</span>
-        <span class="quality-chip">${escapeHtml(s.confidence || "low")} confidence</span></span>
+        <span class="quality-chip">${escapeHtml(s.confidence || "low")} confidence</span>${jsEvidence(s)}</div>
       </li>`;
     });
 
@@ -170,12 +176,13 @@
       const color = sevColor[f.severity] || "#22d3ee";
       return `<li style="animation-delay:${(signalHtml.length + i) * 0.04}s">
         <span class="risk-dot" style="color:${color}"></span>
-        <span><b>${escapeHtml(f.type || f.id)}</b> · ${escapeHtml(f.file || "")}<br>
-        <span style="color:#8ea2c1">${escapeHtml(f.sink || (Array.isArray(f.evidence) ? f.evidence.join(" ") : f.evidence) || "")}</span></span>
+        <div class="finding-content"><b>${escapeHtml(f.type || f.id)}</b> · ${escapeHtml(f.file || "")}<br>
+        <span style="color:#8ea2c1">${escapeHtml(f.sink || (Array.isArray(f.evidence) ? f.evidence.join(" ") : f.evidence) || "")}</span>${jsEvidence(f)}</div>
       </li>`;
     });
 
     const rows = signalHtml.concat(findingHtml);
+    if (signals.length > 14 || observationFindings.length > 10) rows.push(`<li class="truncation-note">Showing up to 14 signals and 10 observation findings. The report export contains the supplied observation payload.</li>`);
     $("#risk-signals").innerHTML = rows.length
       ? rows.join("")
       : `<li><span class="risk-dot" style="color:#34d399"></span><span>No security observations raised. This scan found only routine code patterns.</span></li>`;
@@ -298,6 +305,7 @@
     ].filter(([, v]) => v && v.length);
 
     panel.innerHTML = `
+      <p class="evidence-footnote">Runtime capture covers one bounded visit, not every application state or role. Lists below are capped display summaries; use the JSON export for supplied events. Captured activity is not automatically exploit confirmation.</p>
       <div class="finding-grid" style="margin-bottom:14px">
         ${metrics.map(([n, v, color]) => `<div class="finding-chip"><span class="chip-title" style="color:${color}">${escapeHtml(n)}</span><div>${escapeHtml(v)}</div></div>`).join("")}
       </div>
@@ -380,11 +388,11 @@
           const limits = (flow.limitations || []).slice(0, 2).map((l) => `<br><span style="color:#fbbf24;font-size:11px">${svgIcon("alert")} ${escapeHtml(l)}</span>`).join("");
           return `<li style="animation-delay:${i * 0.04}s">
             <span class="risk-dot" style="color:${color}"></span>
-            <span><b>${escapeHtml(flow.type || "Source→sink flow")}</b> · ${escapeHtml(STATUS_LABEL[getStatus(flow)] || flow.status || "open")} · conf ${escapeHtml(CONF_LABEL[flow.confidence] || flow.confidence || "?")} · ${escapeHtml(flow.file || "")} ${flow.line ? `· L${flow.line}` : ""}
+            <div class="finding-content"><b>${escapeHtml(flow.type || "Source→sink flow")}</b> · ${escapeHtml(STATUS_LABEL[getStatus(flow)] || flow.status || "open")} · conf ${escapeHtml(CONF_LABEL[flow.confidence] || flow.confidence || "?")} · ${escapeHtml(flow.file || "")} ${flow.line ? `· L${flow.line}` : ""}
             ${quality}
             <br><span style="color:#8ea2c1">source: ${escapeHtml(flow.source || "unknown")} → sink: ${escapeHtml(flow.sink || "")}</span>
             ${path ? `<br><span style="color:#c084fc">path: ${escapeHtml(path)}</span>` : ""}
-            ${limits}</span>
+            ${limits}${jsEvidence(flow)}</div>
           </li>`;
         }).join("")
       : `<li><span class="risk-dot" style="color:#22d3ee"></span><span>No source-to-sink flows detected.</span></li>`;
