@@ -1,14 +1,18 @@
 {
-  "name": "ScriptSentry — JavaScript Intelligence Studio",
+  "name": "ScriptSentry \u2014 Security assessment workspace",
   "short_name": "ScriptSentry",
-  "description": "Privacy-first JavaScript security and script-behavior intelligence. Paste code, upload files or scan a URL — analyzed 100% locally.",
-  "start_url": "./index.html",
-  "scope": "./",
+  "description": "Authorized security assessments with explicit coverage, evidence and optional JavaScript analysis.",
+  "start_url": "../vapt/",
+  "scope": "../",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#060a13",
-  "theme_color": "#060a13",
-  "categories": ["security", "developer tools", "utilities"],
+  "background_color": "#0a101b",
+  "theme_color": "#0a101b",
+  "categories": [
+    "security",
+    "developer tools",
+    "utilities"
+  ],
   "icons": [
     {
       "src": "icon-192.png",

@@ -238,10 +238,10 @@ def render_sections():
         out.append(f'          <p class="rule-meaning"><strong>What it means.</strong> {e(entry.get("meaning", rule.get("meaning", "")))}</p>')
         out.append(f'          <p class="rule-meaning"><strong>What to do.</strong> {e(entry.get("action", rule.get("action", "")))}</p>')
         out.append('          <div class="code-box">')
-        out.append(f'            <pre>{e(rule["example"].rstrip())}</pre>')
+        out.append(f'            <pre tabindex="0">{e(rule["example"].rstrip())}</pre>')
         out.append("          </div>")
         out.append('          <div class="code-box">')
-        out.append(f'            <pre>{e(rule["fix"].rstrip())}</pre>')
+        out.append(f'            <pre tabindex="0">{e(rule["fix"].rstrip())}</pre>')
         out.append("          </div>")
         out.append("        </article>")
     if out:
@@ -270,13 +270,7 @@ def build_page(sections_html):
     head = chrome.re.sub(r'(<meta property="og:description" content=")[^"]*(")',
                          lambda m: m.group(1) + PAGE_DESCRIPTION + m.group(2), head)
 
-    header = chrome.adapt_header(header)
-    # This page belongs in the nav next to Setup: inject a Rules link.
-    connect = '<a href="../home/#connect">Connect</a>'
-    rules_link = '<a href="../rules/" aria-current="page">Rules</a>'
-    if connect not in header:
-        raise SystemExit("Could not find the Connect link to inject the Rules nav item.")
-    header = header.replace(connect, rules_link + "\n        " + connect)
+    header = chrome.site_shell.render_header("rules")
     footer = chrome.relink(footer)
 
     banner = ("      <!-- Generated from the engine's PLAIN_TERMS registry by "
@@ -284,7 +278,7 @@ def build_page(sections_html):
     page = f"""<!DOCTYPE html>
 <html lang="en">
 {head}{banner}
-<body>
+<body class="workspace">
 {header}
   <main class="wrap" id="main">
     <header class="changelog-intro">
@@ -301,6 +295,7 @@ def build_page(sections_html):
     <p class="changelog-back"><a href="../tool/">Open the analyzer &rarr;</a></p>
   </main>
 {footer}
+  <script src="../shell.js"></script>
   <script src="../app.js"></script>
 </body>
 </html>

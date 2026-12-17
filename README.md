@@ -2,17 +2,18 @@
 
 [![CI](https://github.com/AmitPal-CyberBuddy/ScriptSentry/actions/workflows/ci.yml/badge.svg)](https://github.com/AmitPal-CyberBuddy/ScriptSentry/actions/workflows/ci.yml)
 
-**Watch every line. Detect every risk.**
+**Assess the surface. Follow the evidence.**
 
-ScriptSentry is a **privacy-first JavaScript security & script-behavior
-intelligence tool**. Point it at a URL or paste any JavaScript, and it tells
-you not just *what dangerous strings appear* but what the scripts actually
-**do**: what data they read, where that data can go, which third parties are
-involved, and how risky that behavior is — presented in a clear, visual
-dashboard.
+ScriptSentry is an **evidence-first security assessment workspace**. Combine
+reconnaissance, targeted web checks and content discovery, with optional
+JavaScript analysis for client-side endpoints, secret candidates and data flows.
+Review actual engine coverage and evidence before recording analyst triage or
+exporting a report. Automated findings are signals, not proof of exploitation.
 
-Everything runs **locally on your machine**. Your code is never uploaded to a
-cloud; there are no accounts and no API keys required for core analysis.
+Analysis runs on your machine or your deployed scanner host. No accounts or
+API keys are required for core analysis. Optional nmap/Nuclei engines extend
+coverage; binary/template installation and updates can use the internet.
+See [engine setup, scope controls and limits](docs/ENGINES.md).
 
 > ⚖️ **Authorized testing only.** Only scan applications and systems you own or
 > have explicit written permission to test. You are responsible for complying
@@ -21,6 +22,121 @@ cloud; there are no accounts and no API keys required for core analysis.
 > never use the tool to access systems without authorization.
 
 ---
+
+## Optional nmap + Nuclei orchestration
+
+Native checks remain the default. Add real engines explicitly:
+
+```bash
+python main.py --vapt https://your-authorized-host.example \
+  --engines native,nmap,nuclei --profile balanced --rps 5 --evidence
+```
+
+Install the binaries separately and `pip install '.[engines]'` for Nuclei YAML
+screening. nmap adds TCP service/version inventory (top 100/1,000/full range by
+profile); Nuclei adds a screened structured-HTTP template subset. Reports and
+the console show engine provenance, exclusions and incomplete coverage. These
+are **not all nmap/Nuclei features**, nor proof of exploitability.
+[Setup, validation status and known limits →](docs/ENGINES.md)
+
+Reports retain per-engine findings with stable evidence IDs and related-endpoint
+links (not automatic confirmation). Evidence archives can be checked offline:
+`python -m core.vapt_evidence reports/assessment/evidence`.
+
+
+## Authenticated native checks
+
+Use an existing test-account bearer token or cookie through an owner-only
+configuration file—not a command-line secret:
+
+```sh
+python main.py --vapt https://your-authorized-host.example --scan-type vuln \
+  --auth-file .secrets/vapt-auth.json --rps 2 --evidence
+```
+
+A protected endpoint/marker must distinguish anonymous from authenticated
+responses before assessment probes start; verification repeats at scan end.
+Credentials are exact-origin scoped and configured secret echoes are scrubbed
+before reports/history/evidence are built. This is not a guarantee of redacting
+arbitrarily transformed or unknown application secrets.
+
+Authenticated JS/Nuclei are not supported yet and are rejected; native
+TRACE/PUT/DELETE probes are excluded. No login, MFA, refresh or per-role access
+control testing is claimed. [Setup and precise limits →](docs/AUTHENTICATED_SCANS.md)
+
+## One assessment workflow, focused supporting tools
+
+| Surface | What it does | Where |
+|---|---|---|
+| **Assessments** (default) | Combined recon, web checks and content discovery; add JavaScript analysis when needed. One report with coverage, evidence, triage and HTML/TXT/JSON/CSV export | `/` or `/vapt/` |
+| **Tools → JavaScript analyzer (Beta)** | Focused client-side investigations: snippets, uploaded bundles or URL analysis. A supporting tool, not a separate assessment product | `/tool/` |
+
+The console calls its main preset **Combined assessment**, with JavaScript
+analysis **off by default** and available under Modules. The standalone JS preset
+is removed from the assessment picker; the focused tool remains under Tools.
+For compatibility, CLI/API values `full` and `js` and their existing defaults are
+unchanged: CLI/API `full` still includes JS unless modules are explicitly supplied.
+Authenticated JS analysis remains unsupported and is rejected.
+
+Methodology, scan types, remediation guidance, and the authorization rules
+are documented in **[Help & methodology](/help/)** (source:
+[`webui/help/index.html`](webui/help/index.html)). The build plan lives in
+[`VAPT_PLAN.md`](VAPT_PLAN.md).
+
+#### Assessment studio
+
+Configure scans with descriptive preset cards and a live plan, then switch to a
+full-width review workspace when results arrive. Advanced engine/auth/pacing
+settings stay one disclosure away. Use **Ctrl/⌘K** for the local page switcher.
+The shared midnight/mint interface includes keyboard focus, responsive controls
+and reduced-motion support across assessments, the Beta JS tool and resources.
+
+### Evidence review
+
+Assessment results include a dedicated **Evidence** tab: collection coverage,
+authentication caveats, server-side archive status, searchable observations and
+engine/phase/excerpt-state filters. Records are paginated in groups of 25.
+Expandable inspectors also appear in assessment findings and Beta JS findings,
+security observations and data flows. Missing excerpts, redaction markers and
+clipped displays are explicit; copy uses displayed text only.
+
+Archives are **host-local phase JSON**, not browser downloads or guaranteed full
+request/response captures. A supplied excerpt is not exploit proof; related
+observations are not independent confirmation, and hashes do not prove authenticity.
+See [evidence behavior](docs/VAPT.md#evidence-review-behavior) and
+[recommended next capabilities](docs/PRODUCT_PRIORITIES.md).
+
+## What it looks like
+
+| Console | Mid-scan |
+|---|---|
+| ![VAPT console](docs/screenshots/vapt-console.png) | ![Scan in progress](docs/screenshots/vapt-scanning.png) |
+
+| Consolidated report | Findings by severity |
+|---|---|
+| ![Report summary](docs/screenshots/vapt-results.png) | ![Vulnerability findings](docs/screenshots/vapt-findings.png) |
+
+These are Chromium captures of the real UI using intercepted API fixtures,
+not measurements from a real target. See the [browser contract](docs/VAPT.md#assessment-workspace-and-ui-verification)
+for reproduction and the [design notes](DESIGN.md) for the site-wide workspace
+(assessments, analyzer, overview, help, rules, changelog and dialogs).
+More in [`docs/screenshots/`](docs/screenshots/).
+
+### VAPT scan types
+
+| Scan type | Phases | Use it when |
+|---|---|---|
+| `full` | recon + vuln + fuzz + JS | A complete assessment is expected |
+| `recon` | DNS, headers, tech fingerprint, TLS, ports | First contact with a target; scope discovery |
+| `vuln` | recon + web vulnerability checks | You know the target and want the flaw list |
+| `fuzz` | recon + directory/parameter discovery | Looking for forgotten endpoints and hidden params |
+| `js` | JS engine only | The legacy ScriptSentry workflow |
+
+Profiles bound the work: `fast` (10 ports, small wordlist, 200 requests),
+`balanced` (20 / medium / 500), `thorough` (50 / medium / 1000). Every request
+is rate-limited and cancellable; nothing is ever exploited. See
+[`docs/VAPT.md`](docs/VAPT.md) for the full methodology and
+[`docs/RULES.md`](docs/RULES.md) for rule-level detail.
 
 ## What it finds
 
@@ -193,6 +309,16 @@ browser tab only and is sent as an `X-ScriptSentry-Token` header.
 ### Command line
 
 ```bash
+# CLI combined assessment: recon + vulns + fuzzing + JS (existing CLI default), consolidated report
+python3 main.py --vapt https://example.com --profile balanced --format all
+
+# Narrower passes: recon only, or web vulnerabilities only
+python3 main.py --vapt https://example.com --scan-type recon --profile fast
+python3 main.py --vapt https://example.com --scan-type vuln --fail-on high
+
+# Lab target on a private address (opt-in for this run only)
+python3 main.py --vapt http://10.0.0.5 --no-private-block --format html txt
+
 # Scan a live site (discovers & recursively analyzes every script)
 python3 main.py https://example.com --profile balanced --format all
 
@@ -474,7 +600,45 @@ keeps stays on the machine where the engine runs. Here is the full story:
   Set `SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1` only when you are explicitly
   authorized to scan local/private targets.
 
+### Engine environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SCRIPTSENTRY_API_TOKEN` | random per process | Fixed pairing token (useful for scripted/demo runs) |
+| `SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS` | off | Permit scanning private/reserved addresses (lab use). Cloud metadata endpoints (169.254.169.254, 169.254.170.2, 100.100.100.200, fd00:ec2::254) stay blocked in every mode |
+| `SCRIPTSENTRY_ALLOWED_ORIGINS` | empty | Exact extra browser origins allowed to call the API |
+| `SCRIPTSENTRY_HOST` / `PORT` | `127.0.0.1` / `8000` | Default bind address and port |
+| `SCRIPTSENTRY_DEMO` | off | **Demo mode**: `/api/health` publishes the pairing token so a browser console can pair itself. Never enable on a shared machine. |
+| `SCRIPTSENTRY_WEBUI_DIR` | auto | Serve the dashboard from a specific directory |
+| `SCRIPTSENTRY_HISTORY` / `_MAX` | on / 200 | Scan history recording and retention |
+
+Demo mode exists because a preview/container URL has no terminal to copy a
+token from: the console probes the advertised token once and stores it in
+`sessionStorage` only if it works. A normal engine never publishes it.
+
 ---
+
+## Portfolio framing (VAPT roles)
+
+ScriptSentry is deliberately scoped as an **evidence-first VAPT toolkit**, not
+an exploitation framework. That distinction is the interesting part of the
+work for Penetration Tester, Application Security Consultant, and Associate
+Security Analyst (VAPT) roles, and this repository maps to it directly:
+
+| Resume line | Where the evidence lives |
+|---|---|
+| "Built a local-only vulnerability assessment toolkit (Python, stdlib HTTP, SQLite)" | `server.py`, `api/`, `core/jobs.py`, `core/history.py` |
+| "Implemented reconnaissance and web vulnerability checks mapped to OWASP Top 10 / CWE" | `core/recon.py`, `core/vuln_scanner.py` — every finding carries `cwe` and `owasp` |
+| "Wrote bounded, rate-limited fuzzing and content discovery" | `core/fuzzer.py`, profiles in `config.py` |
+| "Produced consolidated VAPT reports with explainable risk scoring and executive summaries" | `core/vapt_report.py`, exports at `/api/vapt/report` |
+| "Enforced engagement safety controls: authorization gate, SSRF policy, private-target blocking, request caps, cancellation" | `webui/vapt/index.html` (auth checkbox), `core/url_policy.py`, `--no-private-block` opt-in, `api/vapt_routes.py` |
+| "Tested the tooling itself: 700+ unit/contract tests including a headless console render harness" | `tests/test_vapt.py`, `tests/test_vapt_ui.py`, `tests/ui_smoke/` |
+
+How to talk about it in an interview: pick one finding id (`missing_csp`,
+`cors_wildcard`, `open_redirect`), show the probe, the evidence string, the
+severity/confidence split, the CWE/OWASP mapping, and the remediation text the
+report emits. The tool is honest about its limits — it reports triage signals
+and never claims exploitation.
 
 ## Project status
 

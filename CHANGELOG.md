@@ -14,6 +14,181 @@ All notable changes to ScriptSentry are listed here, newest first.
 The 2.2.0 accuracy & triage work below is in development and not a published
 release yet.
 
+### Reactive setup checklist
+
+- Replace the static “Your assessment plan” card with a compact, unboxed preflight
+  rail. Remove the decorative live indicator and repeated default-value rows.
+- Reflect actual target/coverage/authorization state in a three-step checklist;
+  its meter represents setup only, never engine validation or scan progress.
+- Make coverage chips two-way controls, settings shortcuts open/focus their real
+  fields, and the next-action button guide the missing step or submit the assessment.
+- Never acknowledge authorization on the user's behalf. Surface unsupported
+  authenticated JS/Nuclei combinations before the rail offers its run action.
+
+### Preview and empty-state cleanup
+
+- Start the JS editor empty; sample source loads only through Try a sample.
+- Reuse assessment pairing in the analyzer only for the same engine origin,
+  verify it before claiming readiness, and distinguish an online/unpaired engine
+  from an engine that needs starting.
+- Consolidate unavailable evidence metadata into one explicit disclosure instead
+  of repeating empty “Not supplied” fields. Missing evidence and coverage remain
+  explicit; no observations or successful checks are fabricated.
+
+### Assessment studio and dynamic workspace UX
+
+- Replace the flat charcoal treatment with a shared midnight/mint studio system:
+  larger typography, layered surfaces, clearer navigation, tactile controls and
+  restrained motion. Apply it across all six routes, dialogs and portable reports.
+- Recompose scan setup into preset cards, selectable modules and progressive
+  advanced settings; collapse verified engine pairing without removing its controls.
+- Add a live assessment plan based on actual configuration, with no copied session
+  credentials, invented estimates or fabricated readiness results.
+- Switch completed reports into a full-width review workspace; Edit configuration
+  restores setup. Compact finding rows lead with titles and avoid duplicated evidence.
+- Add a local-only Ctrl/Command+K page switcher with search, keyboard navigation,
+  native dialog focus containment and accessible mobile trigger.
+- Keep coverage/archive warning states visible in compact disclosures; honor reduced
+  motion and retain 320px layouts, keyboard access and print/export behavior.
+
+### Beta JavaScript analyzer and evidence review
+
+- Label JavaScript analysis Beta in shared navigation, analyzer heading and
+  assessment module/results navigation; document manual-verification expectations.
+- Add an assessment Evidence tab with coverage/authentication context, host-local
+  archive status, search, engine/phase/excerpt-state filters and 25-record pages.
+- Share inert, expandable evidence details across assessment findings, analyzer
+  findings, security observations and source-to-sink flows. Preserve source,
+  confidence, location, report timestamp, limits and analyst state as separate fields.
+- Handle absent, structured, redacted, long and hostile excerpts without HTML
+  previews, active target links or replay; bounded copy has clipboard-denied feedback.
+- Synchronize persisted triage between phase/overview/evidence views; rejected
+  decisions roll back. Preserve archive manifest-write errors in report summaries.
+- Add renderer and browser edge-case contracts and a prioritized product roadmap;
+  no browser archive download, full traffic capture or new authenticated JS support.
+
+### Assessment-first workflow and JavaScript tool refinement
+
+- Lead with one authorized assessment workflow across the overview, navigation
+  and documentation; move the standalone JavaScript analyzer under Tools.
+- Rename the console preset to Combined assessment. JavaScript analysis is an
+  unchecked, optional module; remove the competing JS-only preset from the UI.
+  Existing CLI/API `full`/`js` values and defaults are preserved.
+- Explain authenticated JavaScript limitations on both surfaces. Incompatible
+  authenticated scans remain rejected, never silently run anonymously.
+- Refine the analyzer's source selector, code editor, configuration controls,
+  action hierarchy, result navigation and evidence lists, with mobile layouts
+  and visible engine status. No added runtime dependency.
+
+### Site-wide workspace rebuild
+
+- Extended the workspace across assessments, JS analysis, overview, help,
+  rule reference and changelog, including setup/storage dialogs and all analyzer
+  result views. Shared stylesheet and one generated navigation source prevent
+  resource pages from reverting when their content is regenerated.
+- Matching root/404 recovery screens and portable HTML export themes; reports
+  retain a light print stylesheet. No remote font/report assets.
+- Site-wide browser contract and static design gates; contrast, semantic list
+  containers and keyboard-scrollable documentation corrected during the audit.
+- Replaced the VAPT marketing hero and example metrics with persistent workspace
+  navigation, a scoped scan builder, engine readiness and evidence guidance.
+- Responsive desktop/mobile layouts, self-hosted Geist/Geist Mono fonts (OFL),
+  visible focus and reduced motion; no new runtime framework or build step.
+- Search and severity filters for findings, keyboard-operable tabs/radios,
+  associated result panels and semantic progress. Raw payload text stays escaped.
+- Verify pairing before saving; clear the token input after success. Running
+  scans cannot be resubmitted by editing fields; cancellation waits for the
+  engine's terminal state rather than claiming work has already stopped.
+- Optional real-browser fixture contract covers responsive setup/results,
+  keyboard, filters, triage, exports and cancellation. Existing Node smoke now
+  runs in UI CI. Design direction and installed reference skills: `DESIGN.md`.
+
+### Authenticated native assessment checks
+
+- Existing Bearer/Cookie sessions for native recon/vuln/fuzz HTTP phases, scoped
+  to one exact HTTPS origin (explicit loopback HTTP lab override only).
+- Protected endpoint/marker verification against an anonymous baseline before
+  assessment, repeated at scan end. Failed end verification marks coverage
+  partial; it does not make a claim about every route or role.
+- CLI owner-only `--auth-file`, ephemeral paired API/console configuration and
+  authentication summary exports/evidence. Configured secret echoes, captured
+  cookie/header fields, progress and errors are scrubbed before persistence;
+  this is not comprehensive DLP for transformed/unknown application secrets.
+- Authenticated JS/Nuclei combinations fail explicitly; native TRACE/PUT/DELETE
+  probes are excluded. No automated login, MFA or session refresh is claimed.
+- Controlled protected-target, concurrent-isolation, redirect, CLI/API/history
+  and evidence tests; see `docs/AUTHENTICATED_SCANS.md` for measured scope/limits.
+
+### Evidence correlation and coverage reliability
+
+- Stable content-derived observation IDs in reports/exports and conservative
+  cross-engine endpoint/service grouping. Related observations remain separate;
+  no confidence, risk or triage upgrades from engine agreement.
+- Structured VAPT triage identities now distinguish engine, endpoint and matcher;
+  legacy location-less identities are unchanged, with no automatic migration.
+- Findings/related groups join the evidence archive; offline
+  `python -m core.vapt_evidence DIR` verifies manifest hashes and sizes, refusing
+  missing/changed files, symlinks and unsafe/duplicate filenames. Hashes are not
+  signatures or proof of authenticity.
+- Nuclei success without an upstream connection is partial coverage. Native
+  method probes now share the pinned/paced HTTP policy transport and never
+  replay state-changing methods on redirects.
+
+### Optional nmap + Nuclei engine orchestration
+
+- Opt-in real external engine adapters alongside native checks, through CLI
+  `--engines`, paired API and console controls. Missing engines or failed scans
+  produce explicit coverage warnings instead of clean external results.
+- nmap TCP connect/service inventory with pinned IP and profile port budgets;
+  Nuclei structured-HTTP template screening, hashed snapshots, validation and
+  origin-scoped proxy. No raw/code/headless/OAST templates in this adapter.
+- Fixed argv, isolated child environment, bounded output, cancellation and
+  timeouts; engine provenance across exports and archived engine evidence.
+- Metadata aliases and mapped/legacy address forms blocked in lab mode too;
+  native raw-socket phases now pin the validated address, including TLS.
+- Controlled adapter/process/proxy tests plus opt-in real-engine fixture CI.
+  Real nmap smoke verified locally; real Nuclei verification awaits the binary
+  enabled CI environment. See `docs/ENGINES.md` for scope and known limits.
+
+### VAPT console: recon, web vulnerabilities, fuzzing, one report
+
+ScriptSentry grew a second console next to the JS analyzer. The same local
+engine now runs a four-phase assessment against one authorized target:
+
+- **Phase 1 — recon** (`core/recon.py`): DNS resolution and reverse lookup,
+  HTTP + technology fingerprinting, TLS certificate/protocol inspection, and a
+  bounded TCP port scan (7/14/27 ports by profile, web ports first) with a
+  protocol-aware banner grab.
+- **Phase 2 — web vulnerability checks** (`core/vuln_scanner.py`): security
+  headers, cookie flags, permissive CORS, clickjacking, open redirects,
+  reflected XSS, error-based SQL injection signatures, exposed sensitive files,
+  and dangerous HTTP methods. Every finding carries a CWE and OWASP mapping.
+- **Phase 3 — fuzzing** (`core/fuzzer.py`): directory bruteforce with an
+  autoindex detector, parameter discovery, and robots.txt/sitemap content
+  discovery, capped per profile
+  (200/500/1000 requests) and cancellable at every step.
+- **Phase 4 — consolidated report** (`core/vapt_report.py`): deduplicated
+  findings, an explainable 0-100 risk score with a per-severity breakdown, an
+  executive summary, and HTML/TXT/JSON/CSV exports (CSV neutralises
+  spreadsheet-formula injection; HTML escapes all finding text).
+- **JS phase reuses the existing engine**: `full` scans append the ScriptSentry
+  script analysis, so secrets, taint flows, and attack-surface findings land in
+  the same report — no fork of the analyzer.
+- **Safety is structural, not a checkbox in docs**: completed scans require an
+  authorization checkbox in the UI, private/reserved targets stay blocked by
+  `core/url_policy.py` (opt in per run with `--no-private-block` or
+  `SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1`), every request is rate-limited and
+  cancellable, and nothing is ever exploited.
+- **CLI parity**: `python3 main.py --vapt https://example.com --scan-type
+  recon --profile fast --format html` runs the same pipeline headlessly and
+  honours `--fail-on` for CI gating.
+- **Gated like the rest of the project**: `tests/test_vapt.py` exercises the
+  orchestrator, cancellation, report contract, all four exports, and the HTTP
+  contract (auth, validation, polling, export); `tests/test_vapt_ui.py` checks
+  links, CSP-safe markup, the authorization gate, the JS↔server endpoint
+  contract, and renders a captured payload through the real console code with
+  Node when it is available.
+
 ### UI/UX review pass: contrast, focus, touch targets -- and gates that keep them
 
 A checklist-driven pass over every shipped page (console, landing, rule

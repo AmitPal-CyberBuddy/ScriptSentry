@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ScriptSentry — JavaScript Security Console</title>
+  <title>ScriptSentry — JavaScript analyzer (Beta)</title>
   <meta name="description" content="Analyze JavaScript for secrets, DOM XSS flows, attack surface, obfuscation and third-party behavior. Paste code, upload files or scan a URL — 100% locally." />
   <meta name="color-scheme" content="dark" />
-  <meta name="theme-color" content="#060a13" />
+  <meta name="theme-color" content="#0a101b" />
   <meta name="author" content="Amit Pal" />
   <meta name="referrer" content="no-referrer" />
   <meta name="robots" content="index, follow" />
@@ -21,12 +21,12 @@
   <!-- Open Graph / Twitter -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="ScriptSentry" />
-  <meta property="og:title" content="ScriptSentry — Watch every line. Detect every risk." />
+  <meta property="og:title" content="ScriptSentry — JavaScript investigation tool" />
   <meta property="og:description" content="Analyze JavaScript locally: secrets, DOM XSS, attack surface, obfuscation and third-party behavior." />
   <meta property="og:image" content="../assets/og-card.png" />
   <meta property="og:image:alt" content="ScriptSentry — privacy-first JavaScript security analyzer" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="ScriptSentry — Watch every line. Detect every risk." />
+  <meta name="twitter:title" content="ScriptSentry — JavaScript investigation tool" />
   <meta name="twitter:description" content="Analyze JavaScript locally: secrets, DOM XSS, attack surface, obfuscation and third-party behavior." />
   <meta name="twitter:image" content="../assets/og-card.png" />
 
@@ -34,119 +34,59 @@
   <link rel="stylesheet" href="../styles.css" />
   <script src="../config.js"></script>
 </head>
-<body>
-  <canvas id="particles" aria-hidden="true"></canvas>
-  <div class="bg-glow bg-glow-1"></div>
-  <div class="bg-glow bg-glow-2"></div>
-  <div class="bg-glow bg-glow-3"></div>
+<body class="workspace" data-surface="analyzer">
   <a class="skip-link" href="#console">Skip to the Analyzer</a>
 
   <!-- ============================ Header ============================ -->
   <header class="site-header" id="site-header">
     <div class="header-inner">
       <a class="brand" href="../home/" aria-label="ScriptSentry home">
-        <span class="mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" role="img" aria-hidden="true" focusable="false">
-            <defs>
-              <linearGradient id="ssMark" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#22d3ee" />
-                <stop offset="1" stop-color="#a78bfa" />
-              </linearGradient>
-            </defs>
-            <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="url(#ssMark)" opacity=".16" />
-            <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="none" stroke="url(#ssMark)" stroke-width="2.2" stroke-linejoin="round" />
-            <g fill="none" stroke="#eaf6ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M13.2 12.4 9.8 16l3.4 3.6" />
-              <path d="M18.8 12.4 22.2 16l-3.4 3.6" />
-              <path d="M17.3 11.2 14.7 20.8" />
-            </g>
-          </svg>
-        </span>
-        <span class="brand-text">
-          <span class="brand-name">ScriptSentry</span>
-          <span class="sub">JS Intelligence Studio</span>
-        </span>
+        <span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <defs><linearGradient id="ssMark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#69efd0"/><stop offset="1" stop-color="#92bfff"/></linearGradient></defs>
+          <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="none" stroke="url(#ssMark)" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="m13 12-4 4 4 4m6-8 4 4-4 4m-2-9-2 10" fill="none" stroke="#f0f2f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg></span>
+        <span class="brand-text"><span class="brand-name">ScriptSentry</span><span class="sub">Security workspace</span></span>
       </a>
-
-      <div class="nav-current" id="nav-current" aria-hidden="true"></div>
-      <nav class="site-nav" id="site-nav" aria-label="Main">
-        <a href="../home/#features">What It Finds</a>
-        <a href="../home/#how">How It Works</a>
-        <a href="../home/#trust">Trust</a>
-        <a href="../home/#connect">Connect</a>
+      <button class="quick-switch" id="quick-switch" type="button" aria-label="Quick switch" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Quick switch</span><kbd>Ctrl K</kbd></button>
+      <nav class="site-nav" id="site-nav" aria-label="Workspace">
+        <span class="nav-label">Workspace</span>
+        <a href="../vapt/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 10v10"/></svg>Assessments</a>
+        <a href="../vapt/#history-section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6M12 7v5l3 2"/></svg>Scan history</a>
+        <span class="nav-label">Tools</span>
+        <a href="../tool/" class="is-active" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/></svg>JS analyzer <span class="beta-label">Beta</span></a>
+        <span class="nav-label">Resources</span>
+        <a href="../home/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8M6 9v12h12V9m-9 12v-7h6v7"/></svg>Project overview</a>
+        <a href="../help/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3h.01"/></svg>Help &amp; methodology</a>
+        <a href="../rules/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 12h8M8 17h5"/></svg>Rule reference</a>
+        <a href="../changelog/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6M12 7v5l3 2"/></svg>Changelog</a>
       </nav>
-
-      <div class="header-actions">
-        <button class="engine-pill" id="engine-status" type="button"
-                title="Local engine status — click to open the setup guide">
+      <div class="header-actions"><button class="engine-pill" id="engine-status" type="button" title="Engine status and connection">
           <span class="pulse-dot" id="engine-dot" aria-hidden="true"></span>
-          <span class="engine-text" id="engine-status-text">Checking local engine…</span>
-        </button>
-        <a class="btn btn-sm ghost" href="../home/"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg> Overview</a>
-      </div>
-      <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false"
-              aria-controls="site-nav" aria-label="Open Navigation Menu">
-        <span class="nav-toggle-bars" aria-hidden="true"></span>
-      </button>
+          <span class="engine-text" id="engine-status-text">Checking engine…</span>
+        </button></div>
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open Navigation Menu"><span class="nav-toggle-bars" aria-hidden="true"></span></button>
     </div>
     <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
   </header>
 
   <main class="wrap wrap--wide" id="main">
+    <div class="workspace-topbar">Tools / JavaScript analyzer</div>
     <section class="tool-hero" id="top">
-      <div class="tool-hero-copy">
-        <span class="eyebrow">Private by default · free · open source</span>
-        <h1>JavaScript Security Console</h1>
-        <p>
-          Paste a snippet, drop your bundle files, or point it at a live URL — every byte is
-          analyzed by the engine on <b>your</b> machine. Nothing is uploaded.
-        </p>
-        <div class="badges" aria-label="Capabilities at a glance">
-          <span class="badge">100% local analysis</span>
-          <span class="badge">evidence-weighted scoring</span>
-          <span class="badge">crypto &amp; key hunts</span>
-          <span class="badge">API surface mapping</span>
-          <span class="badge">scan history &amp; diffing</span>
-        </div>
-        <div class="hero-cta">
-          <button class="btn ghost" id="demo-report" type="button"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg> View a demo report</button>
-          <button class="btn ghost" id="hero-setup" type="button"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Setup Guide</button>
-          <a class="btn ghost" href="../home/"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg> Overview</a>
-        </div>
-      </div>
-
-      <!-- The landing page's demo instrument card: one visual language across
-           both pages. Static markup, clearly labelled as an example — a real
-           scan renders its own report below. -->
-      <aside class="hero-signal" aria-label="Example of a ScriptSentry report signal">
-        <div class="signal-head"><b>Example signal</b><span>demo report</span></div>
-        <div class="signal-risk">
-          <span class="signal-verdict">CRITICAL</span>
-          <span class="signal-sub">score 86 &middot; checkout.bundle.js</span>
-        </div>
-        <div class="signal-bars" aria-hidden="true">
-          <span class="signal-bar"><span>critical</span><span class="track"><span class="fill" style="width:72%;background:var(--danger)"></span></span><span class="n">4</span></span>
-          <span class="signal-bar"><span>high</span><span class="track"><span class="fill" style="width:46%;background:var(--warning)"></span></span><span class="n">9</span></span>
-          <span class="signal-bar"><span>medium</span><span class="track"><span class="fill" style="width:28%;background:var(--primary)"></span></span><span class="n">14</span></span>
-        </div>
-        <ul class="signal-list">
-          <li><span class="fid">dom_xss</span> location.search &rarr; innerHTML (confirmed)</li>
-          <li><span class="fid">secret</span> sk_live_&hellip; validates against provider format</li>
-          <li><span class="fid">open_redirect</span> ?next= &rarr; external host</li>
-        </ul>
-        <div class="signal-foot"><span>6 files &middot; tree-sitter AST</span><span class="ok">nothing left your machine</span></div>
-      </aside>
+      <div class="tool-hero-copy"><h1>JavaScript analyzer <span class="beta-label">Beta</span></h1><p>A focused tool for client-side investigations. Inspect a snippet, bundle or URL for endpoint discovery, secret candidates and data flows. For a broader engagement, add JavaScript analysis to an assessment instead.</p></div>
+      <div class="tool-hero-actions"><a class="btn primary" href="../vapt/">Open assessments <span aria-hidden="true">→</span></a><button class="btn ghost" id="demo-report" type="button">Explore demo results</button><button class="btn ghost" id="hero-setup" type="button">Engine setup</button></div>
     </section>
+    <p class="tool-scope-note">Beta: results may be incomplete and require manual verification. Authenticated JavaScript analysis is unsupported. Assessment credentials are not used by this tool.</p>
 
     <!-- ============================ The tool ============================ -->
-    <section class="tool-section" id="console">
+    <section class="tool-section" id="console" aria-label="JavaScript investigation">
 
       <section class="console fade-up">
         <div class="console-head">
-          <h2 class="console-title"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg> New scan</h2>
-          <div class="tabs" role="tablist">
-            <button class="tab active" data-pane="code" role="tab">Paste Code</button>
-            <button class="tab" data-pane="url" role="tab">Scan URL</button>
+          <h2 class="console-title"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg> Analyze JavaScript</h2>
+          <div class="tabs" role="tablist" aria-label="Analysis source">
+            <button class="tab active" data-pane="code" role="tab">Code &amp; files</button>
+            <button class="tab" data-pane="url" role="tab">Website or script URL</button>
           </div>
         </div>
 
@@ -159,7 +99,7 @@
 
         <div class="console-body">
           <div class="pane active" id="pane-code">
-            <div class="inline-tabs" role="tablist">
+            <div class="inline-tabs" role="tablist" aria-label="Code input method">
               <button class="inline-tab active" data-input="paste" role="tab"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg> Paste code</button>
               <button class="inline-tab" data-input="upload" role="tab"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> Upload files</button>
             </div>
@@ -209,9 +149,9 @@
               <div class="config-block">
                 <label class="field-label" for="profile">Profile <span class="help" tabindex="0" data-tip="Scan intensity. Fast: shallow &amp; quick. Balanced: good default. Strict: deeper recursion, longer timeouts, more files.">?</span></label>
                 <select id="profile">
-                  <option value="fast"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Fast</option>
-                  <option value="balanced" selected><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 21h14M6 3h12"/><path d="M6 3L3 10a3.2 3.2 0 0 0 6 0z"/><path d="M18 3l-3 7a3.2 3.2 0 0 0 6 0z"/></svg> Balanced</option>
-                  <option value="strict"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c1 3-2 4.5-2 8a2.5 2.5 0 0 0 5 .5C17 12 19 13 19 16a7 7 0 0 1-14 0c0-5 4-6.5 7-14z"/></svg> Strict</option>
+                  <option value="fast">Fast</option>
+                  <option value="balanced" selected>Balanced</option>
+                  <option value="strict">Strict</option>
                 </select>
               </div>
               <div class="config-block">
@@ -314,7 +254,7 @@
             <p class="modal-note" style="margin:0 0 6px">Plain language for non-technical readers — the technical detail lives one section down and in the Findings view.</p>
             <p id="exec-verdict" style="margin:0 0 6px"></p>
             <p class="meta" id="exec-counts" style="margin:0 0 10px"></p>
-            <div class="find-list" id="exec-findings"></div>
+            <ul class="find-list" id="exec-findings"></ul>
             <p class="modal-note" id="exec-notes" style="margin:10px 0 0"></p>
           </div>
 
@@ -338,7 +278,7 @@
           <div class="card">
             <h3><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2"/></svg> What to investigate first</h3>
             <p class="modal-note" style="margin:0 0 8px">Actionable findings ranked by evidence strength and impact — not decoration.</p>
-            <div class="find-list" id="priority-list"></div>
+            <ul class="find-list" id="priority-list"></ul>
           </div>
         </div>
 
@@ -394,20 +334,20 @@
             <h3><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Actionable Findings</h3>
             <p class="modal-note" style="margin:0 0 8px">Issues that require investigation or remediation. <b>Confirmed</b> is reserved for demonstrated/deterministic proof; static source→sink flows are high-confidence and open for triage. Click <b>status</b> to triage (stored in your browser only).</p>
             <div class="file-tabs" id="finding-filters"></div>
-            <div class="find-list" id="unified-findings"></div>
+            <ul class="find-list" id="unified-findings"></ul>
           </section>
 
           <section class="card">
             <h3><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg> Security Observations</h3>
             <p class="modal-note" style="margin:0 0 8px">Interesting behavior and capability signals that are <b>not</b> proven vulnerabilities — API surface, obfuscation, inventory, and patterns without an established source→sink path.</p>
-            <div class="find-list" id="risk-signals"></div>
+            <ul class="find-list" id="risk-signals"></ul>
           </section>
         </div>
 
         <div class="view-group view-cards" style="margin-top:18px" role="tabpanel" data-view="intelligence">
           <section class="card">
             <h3><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg> Source → Sink Data Flows</h3>
-            <div class="find-list" id="flow-panel"></div>
+            <ul class="find-list" id="flow-panel"></ul>
           </section>
 
           <section class="card">
@@ -466,11 +406,11 @@
           </span>
           <span class="brand-text">
             <span class="brand-name">ScriptSentry</span>
-            <span class="sub">JS Intelligence Studio</span>
+            <span class="sub">Security workspace</span>
           </span>
         </a>
         <p>
-          Local-first JavaScript security analysis — free, open source, and it runs on your
+          Evidence-first security assessments — open source, on your
           own machine.
         </p>
               </div>
@@ -496,7 +436,7 @@
         target's terms of service.
       </p>
       <p class="footer-meta">
-        ScriptSentry · JS Intelligence Studio · <strong>private &amp; free</strong> ·
+        ScriptSentry · Security workspace · <strong>private &amp; free</strong> ·
         <a class="js-open-setup" href="../home/#setup">view the setup guide</a> · no telemetry, no accounts, no cloud.
       </p>
     </div>
@@ -659,6 +599,8 @@ scriptsentry-server --port 8000</pre>
     </div>
   </div>
 
+  <script src="../shell.js"></script>
+  <script src="../evidence.js"></script>
   <script src="../app.js"></script>
 </body>
 </html>

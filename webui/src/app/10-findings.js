@@ -166,12 +166,13 @@
             ? `<br><span style="color:#fbbf24;font-size:11px">${svgIcon("alert")} Analysis limit: ${escapeHtml(f.limitations[0])}</span>` : "";
           const viaMap = f.via === "source_map"
             ? ` <span title="Found by analyzing the original source code embedded in the bundle's source map" style="color:#60a5fa;font-size:11px">${svgIcon("link")} source map</span>` : "";
+          const evidence = window.ScriptSentryEvidence?.disclosure({ ...f, triage_status: getStatus(f) }, { kind: "js", generated_at: payload?.meta?.generated_at }) || "";
           return `<li style="animation-delay:${i * 0.03}s">
             <span class="risk-dot" style="color:${color}"></span>
-            <span><b>${escapeHtml(f.type || f.id || "finding")}</b> · ${escapeHtml(f.severity || "")} · conf ${escapeHtml(CONF_LABEL[f.confidence] || f.confidence || "?")} · ${escapeHtml(f.file || "")}${f.line ? ` · L${f.line}` : ""}${viaMap}<br>
+            <div class="finding-content"><b>${escapeHtml(f.type || f.id || "finding")}</b> · ${escapeHtml(f.severity || "")} · conf ${escapeHtml(CONF_LABEL[f.confidence] || f.confidence || "?")} · ${escapeHtml(f.file || "")}${f.line ? ` · L${f.line}` : ""}${viaMap}<br>
             <span style="color:#8ea2c1">${escapeHtml(f.source ? `${f.source} → ` : "")}${escapeHtml(f.sink || (Array.isArray(f.evidence) ? f.evidence.join(" ") : f.evidence) || "")}</span>
             ${quality}${limits}
-            <button class="status-chip status-${st}" data-key="${encodeURIComponent(findingKey(f))}" title="Click to cycle triage status">${escapeHtml(STATUS_LABEL[st] || st)}</button></span>
+            <button class="status-chip status-${st}" data-key="${encodeURIComponent(findingKey(f))}" title="Click to cycle triage status">${escapeHtml(STATUS_LABEL[st] || st)}</button>${evidence}</div>
           </li>`;
         }).join("") + (list.length > 80
           ? `<li class="truncation-note">Showing the first <b>80</b> of <b>${list.length}</b> matching findings — narrow the filters to see the rest.</li>`

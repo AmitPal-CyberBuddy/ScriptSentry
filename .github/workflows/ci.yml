@@ -92,8 +92,16 @@ jobs:
         run: |
           node --check webui/app.js
           node --check webui/config.js
+          node --check webui/vapt/app.js
+          node --check webui/shell.js
+          node --check webui/evidence.js
+          node tests/ui_smoke/evidence_smoke.js
+          node tests/ui_smoke/connection_smoke.js
+          node tests/ui_smoke/vapt_console_smoke.js
       - name: Check webui/app.js is built from webui/src/app/
-        run: python3 tools/build_webui.py --check
+        run: |
+          python3 tools/build_webui.py --check
+          python3 tools/site_shell.py --check
 
   extension:
     name: extension tests

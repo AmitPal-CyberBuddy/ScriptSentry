@@ -11,7 +11,7 @@
   <title>Changelog — ScriptSentry</title>
   <meta name="description" content="Every notable change to ScriptSentry, the privacy-first JavaScript security and script-behavior analyzer. Release history, accuracy improvements and dashboard updates." />
   <meta name="color-scheme" content="dark" />
-  <meta name="theme-color" content="#060a13" />
+  <meta name="theme-color" content="#0a101b" />
   <meta name="author" content="Amit Pal" />
   <meta name="referrer" content="no-referrer" />
   <meta name="robots" content="index, follow" />
@@ -40,57 +40,34 @@
   <link rel="stylesheet" href="../styles.css" />
   <script src="../config.js"></script>
 </head>
-<body>
-  <canvas id="particles" aria-hidden="true"></canvas>
-  <div class="bg-glow bg-glow-1"></div>
-  <div class="bg-glow bg-glow-2"></div>
-  <div class="bg-glow bg-glow-3"></div>
+<body class="workspace">
   <a class="skip-link" href="#main">Skip to Content</a>
 
-<!-- ============================ Header ============================ -->
   <header class="site-header" id="site-header">
     <div class="header-inner">
       <a class="brand" href="../home/" aria-label="ScriptSentry home">
-        <span class="mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" role="img" aria-hidden="true" focusable="false">
-            <defs>
-              <linearGradient id="ssMark" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#22d3ee" />
-                <stop offset="1" stop-color="#a78bfa" />
-              </linearGradient>
-            </defs>
-            <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="url(#ssMark)" opacity=".16" />
-            <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="none" stroke="url(#ssMark)" stroke-width="2.2" stroke-linejoin="round" />
-            <g fill="none" stroke="#eaf6ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M13.2 12.4 9.8 16l3.4 3.6" />
-              <path d="M18.8 12.4 22.2 16l-3.4 3.6" />
-              <path d="M17.3 11.2 14.7 20.8" />
-            </g>
-          </svg>
-        </span>
-        <span class="brand-text">
-          <span class="brand-name">ScriptSentry</span>
-          <span class="sub">JS Intelligence Studio</span>
-        </span>
+        <span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <defs><linearGradient id="ssMark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#69efd0"/><stop offset="1" stop-color="#92bfff"/></linearGradient></defs>
+          <path d="M16 2.2 27.5 6v9.6c0 6.6-4.9 12.2-11.5 14.2C9.4 27.8 4.5 22.2 4.5 15.6V6z" fill="none" stroke="url(#ssMark)" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="m13 12-4 4 4 4m6-8 4 4-4 4m-2-9-2 10" fill="none" stroke="#f0f2f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg></span>
+        <span class="brand-text"><span class="brand-name">ScriptSentry</span><span class="sub">Security workspace</span></span>
       </a>
-
-      <div class="nav-current" id="nav-current" aria-hidden="true"></div>
-      <nav class="site-nav" id="site-nav" aria-label="Main">
-        <a href="../home/#features">What It Finds</a>
-        <a href="../home/#how">How It Works</a>
-        <a href="../home/#trust">Trust</a>
-        
-        <a href="../home/#setup">Setup</a>
-        <a href="../home/#connect">Connect</a>
+      <button class="quick-switch" id="quick-switch" type="button" aria-label="Quick switch" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Quick switch</span><kbd>Ctrl K</kbd></button>
+      <nav class="site-nav" id="site-nav" aria-label="Workspace">
+        <span class="nav-label">Workspace</span>
+        <a href="../vapt/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 10v10"/></svg>Assessments</a>
+        <a href="../vapt/#history-section"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6M12 7v5l3 2"/></svg>Scan history</a>
+        <span class="nav-label">Tools</span>
+        <a href="../tool/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/></svg>JS analyzer <span class="beta-label">Beta</span></a>
+        <span class="nav-label">Resources</span>
+        <a href="../home/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8M6 9v12h12V9m-9 12v-7h6v7"/></svg>Project overview</a>
+        <a href="../help/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3h.01"/></svg>Help &amp; methodology</a>
+        <a href="../rules/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 12h8M8 17h5"/></svg>Rule reference</a>
+        <a href="../changelog/" class="is-active" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6M12 7v5l3 2"/></svg>Changelog</a>
       </nav>
-
-      <div class="header-actions">
-        <a class="btn btn-sm go-to-tool" href="../tool/"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Go to tool</a>
-      </div>
-      <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false"
-              aria-controls="site-nav" aria-label="Open Navigation Menu">
-        <span class="nav-toggle-bars" aria-hidden="true"></span>
-      </button>
+      <div class="header-actions"><a class="engine-pill" href="../home/#setup">Engine setup guide <span aria-hidden="true">↗</span></a></div>
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open Navigation Menu"><span class="nav-toggle-bars" aria-hidden="true"></span></button>
     </div>
     <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
   </header>
@@ -108,6 +85,90 @@
       <section class="release" id="unreleased-2-2-0-dev">
         <h2>[Unreleased] — 2.2.0-dev</h2>
         <p>The 2.2.0 accuracy &amp; triage work below is in development and not a published release yet.</p>
+        <h3 id="reactive-setup-checklist">Reactive setup checklist</h3>
+        <ul>
+          <li>Replace the static “Your assessment plan” card with a compact, unboxed preflight rail. Remove the decorative live indicator and repeated default-value rows.</li>
+          <li>Reflect actual target/coverage/authorization state in a three-step checklist; its meter represents setup only, never engine validation or scan progress.</li>
+          <li>Make coverage chips two-way controls, settings shortcuts open/focus their real fields, and the next-action button guide the missing step or submit the assessment.</li>
+          <li>Never acknowledge authorization on the user's behalf. Surface unsupported authenticated JS/Nuclei combinations before the rail offers its run action.</li>
+        </ul>
+        <h3 id="preview-and-empty-state-cleanup">Preview and empty-state cleanup</h3>
+        <ul>
+          <li>Start the JS editor empty; sample source loads only through Try a sample.</li>
+          <li>Reuse assessment pairing in the analyzer only for the same engine origin, verify it before claiming readiness, and distinguish an online/unpaired engine from an engine that needs starting.</li>
+          <li>Consolidate unavailable evidence metadata into one explicit disclosure instead of repeating empty “Not supplied” fields. Missing evidence and coverage remain explicit; no observations or successful checks are fabricated.</li>
+        </ul>
+        <h3 id="assessment-studio-and-dynamic-workspace-ux">Assessment studio and dynamic workspace UX</h3>
+        <ul>
+          <li>Replace the flat charcoal treatment with a shared midnight/mint studio system: larger typography, layered surfaces, clearer navigation, tactile controls and restrained motion. Apply it across all six routes, dialogs and portable reports.</li>
+          <li>Recompose scan setup into preset cards, selectable modules and progressive advanced settings; collapse verified engine pairing without removing its controls.</li>
+          <li>Add a live assessment plan based on actual configuration, with no copied session credentials, invented estimates or fabricated readiness results.</li>
+          <li>Switch completed reports into a full-width review workspace; Edit configuration restores setup. Compact finding rows lead with titles and avoid duplicated evidence.</li>
+          <li>Add a local-only Ctrl/Command+K page switcher with search, keyboard navigation, native dialog focus containment and accessible mobile trigger.</li>
+          <li>Keep coverage/archive warning states visible in compact disclosures; honor reduced motion and retain 320px layouts, keyboard access and print/export behavior.</li>
+        </ul>
+        <h3 id="beta-javascript-analyzer-and-evidence-review">Beta JavaScript analyzer and evidence review</h3>
+        <ul>
+          <li>Label JavaScript analysis Beta in shared navigation, analyzer heading and assessment module/results navigation; document manual-verification expectations.</li>
+          <li>Add an assessment Evidence tab with coverage/authentication context, host-local archive status, search, engine/phase/excerpt-state filters and 25-record pages.</li>
+          <li>Share inert, expandable evidence details across assessment findings, analyzer findings, security observations and source-to-sink flows. Preserve source, confidence, location, report timestamp, limits and analyst state as separate fields.</li>
+          <li>Handle absent, structured, redacted, long and hostile excerpts without HTML previews, active target links or replay; bounded copy has clipboard-denied feedback.</li>
+          <li>Synchronize persisted triage between phase/overview/evidence views; rejected decisions roll back. Preserve archive manifest-write errors in report summaries.</li>
+          <li>Add renderer and browser edge-case contracts and a prioritized product roadmap; no browser archive download, full traffic capture or new authenticated JS support.</li>
+        </ul>
+        <h3 id="assessment-first-workflow-and-javascript-tool-refinement">Assessment-first workflow and JavaScript tool refinement</h3>
+        <ul>
+          <li>Lead with one authorized assessment workflow across the overview, navigation and documentation; move the standalone JavaScript analyzer under Tools.</li>
+          <li>Rename the console preset to Combined assessment. JavaScript analysis is an unchecked, optional module; remove the competing JS-only preset from the UI. Existing CLI/API <code>full</code>/<code>js</code> values and defaults are preserved.</li>
+          <li>Explain authenticated JavaScript limitations on both surfaces. Incompatible authenticated scans remain rejected, never silently run anonymously.</li>
+          <li>Refine the analyzer's source selector, code editor, configuration controls, action hierarchy, result navigation and evidence lists, with mobile layouts and visible engine status. No added runtime dependency.</li>
+        </ul>
+        <h3 id="site-wide-workspace-rebuild">Site-wide workspace rebuild</h3>
+        <ul>
+          <li>Extended the workspace across assessments, JS analysis, overview, help, rule reference and changelog, including setup/storage dialogs and all analyzer result views. Shared stylesheet and one generated navigation source prevent resource pages from reverting when their content is regenerated.</li>
+          <li>Matching root/404 recovery screens and portable HTML export themes; reports retain a light print stylesheet. No remote font/report assets.</li>
+          <li>Site-wide browser contract and static design gates; contrast, semantic list containers and keyboard-scrollable documentation corrected during the audit.</li>
+          <li>Replaced the VAPT marketing hero and example metrics with persistent workspace navigation, a scoped scan builder, engine readiness and evidence guidance.</li>
+          <li>Responsive desktop/mobile layouts, self-hosted Geist/Geist Mono fonts (OFL), visible focus and reduced motion; no new runtime framework or build step.</li>
+          <li>Search and severity filters for findings, keyboard-operable tabs/radios, associated result panels and semantic progress. Raw payload text stays escaped.</li>
+          <li>Verify pairing before saving; clear the token input after success. Running scans cannot be resubmitted by editing fields; cancellation waits for the engine's terminal state rather than claiming work has already stopped.</li>
+          <li>Optional real-browser fixture contract covers responsive setup/results, keyboard, filters, triage, exports and cancellation. Existing Node smoke now runs in UI CI. Design direction and installed reference skills: <code>DESIGN.md</code>.</li>
+        </ul>
+        <h3 id="authenticated-native-assessment-checks">Authenticated native assessment checks</h3>
+        <ul>
+          <li>Existing Bearer/Cookie sessions for native recon/vuln/fuzz HTTP phases, scoped to one exact HTTPS origin (explicit loopback HTTP lab override only).</li>
+          <li>Protected endpoint/marker verification against an anonymous baseline before assessment, repeated at scan end. Failed end verification marks coverage partial; it does not make a claim about every route or role.</li>
+          <li>CLI owner-only <code>--auth-file</code>, ephemeral paired API/console configuration and authentication summary exports/evidence. Configured secret echoes, captured cookie/header fields, progress and errors are scrubbed before persistence; this is not comprehensive DLP for transformed/unknown application secrets.</li>
+          <li>Authenticated JS/Nuclei combinations fail explicitly; native TRACE/PUT/DELETE probes are excluded. No automated login, MFA or session refresh is claimed.</li>
+          <li>Controlled protected-target, concurrent-isolation, redirect, CLI/API/history and evidence tests; see <code>docs/AUTHENTICATED_SCANS.md</code> for measured scope/limits.</li>
+        </ul>
+        <h3 id="evidence-correlation-and-coverage-reliability">Evidence correlation and coverage reliability</h3>
+        <ul>
+          <li>Stable content-derived observation IDs in reports/exports and conservative cross-engine endpoint/service grouping. Related observations remain separate; no confidence, risk or triage upgrades from engine agreement.</li>
+          <li>Structured VAPT triage identities now distinguish engine, endpoint and matcher; legacy location-less identities are unchanged, with no automatic migration.</li>
+          <li>Findings/related groups join the evidence archive; offline <code>python -m core.vapt_evidence DIR</code> verifies manifest hashes and sizes, refusing missing/changed files, symlinks and unsafe/duplicate filenames. Hashes are not signatures or proof of authenticity.</li>
+          <li>Nuclei success without an upstream connection is partial coverage. Native method probes now share the pinned/paced HTTP policy transport and never replay state-changing methods on redirects.</li>
+        </ul>
+        <h3 id="optional-nmap-nuclei-engine-orchestration">Optional nmap + Nuclei engine orchestration</h3>
+        <ul>
+          <li>Opt-in real external engine adapters alongside native checks, through CLI <code>--engines</code>, paired API and console controls. Missing engines or failed scans produce explicit coverage warnings instead of clean external results.</li>
+          <li>nmap TCP connect/service inventory with pinned IP and profile port budgets; Nuclei structured-HTTP template screening, hashed snapshots, validation and origin-scoped proxy. No raw/code/headless/OAST templates in this adapter.</li>
+          <li>Fixed argv, isolated child environment, bounded output, cancellation and timeouts; engine provenance across exports and archived engine evidence.</li>
+          <li>Metadata aliases and mapped/legacy address forms blocked in lab mode too; native raw-socket phases now pin the validated address, including TLS.</li>
+          <li>Controlled adapter/process/proxy tests plus opt-in real-engine fixture CI. Real nmap smoke verified locally; real Nuclei verification awaits the binary enabled CI environment. See <code>docs/ENGINES.md</code> for scope and known limits.</li>
+        </ul>
+        <h3 id="vapt-console-recon-web-vulnerabilities-fuzzing-one-report">VAPT console: recon, web vulnerabilities, fuzzing, one report</h3>
+        <p>ScriptSentry grew a second console next to the JS analyzer. The same local engine now runs a four-phase assessment against one authorized target:</p>
+        <ul>
+          <li><strong>Phase 1 — recon</strong> (<code>core/recon.py</code>): DNS resolution and reverse lookup, HTTP + technology fingerprinting, TLS certificate/protocol inspection, and a bounded TCP port scan (7/14/27 ports by profile, web ports first) with a protocol-aware banner grab.</li>
+          <li><strong>Phase 2 — web vulnerability checks</strong> (<code>core/vuln_scanner.py</code>): security headers, cookie flags, permissive CORS, clickjacking, open redirects, reflected XSS, error-based SQL injection signatures, exposed sensitive files, and dangerous HTTP methods. Every finding carries a CWE and OWASP mapping.</li>
+          <li><strong>Phase 3 — fuzzing</strong> (<code>core/fuzzer.py</code>): directory bruteforce with an autoindex detector, parameter discovery, and robots.txt/sitemap content discovery, capped per profile (200/500/1000 requests) and cancellable at every step.</li>
+          <li><strong>Phase 4 — consolidated report</strong> (<code>core/vapt_report.py</code>): deduplicated findings, an explainable 0-100 risk score with a per-severity breakdown, an executive summary, and HTML/TXT/JSON/CSV exports (CSV neutralises spreadsheet-formula injection; HTML escapes all finding text).</li>
+          <li><strong>JS phase reuses the existing engine</strong>: <code>full</code> scans append the ScriptSentry script analysis, so secrets, taint flows, and attack-surface findings land in the same report — no fork of the analyzer.</li>
+          <li><strong>Safety is structural, not a checkbox in docs</strong>: completed scans require an authorization checkbox in the UI, private/reserved targets stay blocked by <code>core/url_policy.py</code> (opt in per run with <code>--no-private-block</code> or <code>SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS=1</code>), every request is rate-limited and cancellable, and nothing is ever exploited.</li>
+          <li><strong>CLI parity</strong>: <code>python3 main.py --vapt https://example.com --scan-type recon --profile fast --format html</code> runs the same pipeline headlessly and honours <code>--fail-on</code> for CI gating.</li>
+          <li><strong>Gated like the rest of the project</strong>: <code>tests/test_vapt.py</code> exercises the orchestrator, cancellation, report contract, all four exports, and the HTTP contract (auth, validation, polling, export); <code>tests/test_vapt_ui.py</code> checks links, CSP-safe markup, the authorization gate, the JS↔server endpoint contract, and renders a captured payload through the real console code with Node when it is available.</li>
+        </ul>
         <h3 id="ui-ux-review-pass-contrast-focus-touch-targets-and-gates-that-keep-them">UI/UX review pass: contrast, focus, touch targets -- and gates that keep them</h3>
         <p>A checklist-driven pass over every shipped page (console, landing, rule reference, changelog), with each check turned into a regression test so the qualities cannot quietly drift:</p>
         <ul>
@@ -538,11 +599,11 @@
           </span>
           <span class="brand-text">
             <span class="brand-name">ScriptSentry</span>
-            <span class="sub">JS Intelligence Studio</span>
+            <span class="sub">Security workspace</span>
           </span>
         </a>
         <p>
-          Local-first JavaScript security analysis — free, open source, and it runs on your
+          Evidence-first security assessments — open source, on your
           own machine.
         </p>
       </div>
@@ -568,12 +629,13 @@
         target's terms of service.
       </p>
       <p class="footer-meta">
-        ScriptSentry · JS Intelligence Studio · <strong>private &amp; free</strong> ·
+        ScriptSentry · Security workspace · <strong>private &amp; free</strong> ·
         <a class="js-open-setup" href="../home/#setup">view the setup guide</a> · no telemetry, no accounts, no cloud.
       </p>
     </div>
   </footer>
 
+  <script src="../shell.js"></script>
   <script src="../app.js"></script>
 </body>
 </html>

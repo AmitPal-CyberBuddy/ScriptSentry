@@ -353,10 +353,10 @@ def _merge_findings(existing: Dict[str, Any], new: Dict[str, Any]) -> None:
 
     if new_conf > cur_conf or (new_conf == cur_conf and new_sev > cur_sev):
         # Carry over fields the new record knows more about.
-        for field in ("confidence", "status", "severity", "evidence_type",
-                      "analysis_quality", "framework", "source"):
-            if new.get(field):
-                existing[field] = new[field]
+        for key in ("confidence", "status", "severity", "evidence_type",
+                    "analysis_quality", "framework", "source"):
+            if new.get(key):
+                existing[key] = new[key]
 
     # Blend evidence regardless of which record won.
     existing["flow"] = _merge_list(existing.get("flow", []), new.get("flow", []))

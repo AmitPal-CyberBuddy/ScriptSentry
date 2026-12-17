@@ -99,7 +99,10 @@ class URLPolicyTest(unittest.TestCase):
             os.environ["SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS"] = "1"
             ok, reason, ips = _validate_and_pin("http://localhost:8000/app.js")
             self.assertTrue(ok, reason)
-            self.assertIsNone(ips)  # no pinning for private-target scans
+            # Lab mode relaxes private-address policy, never DNS pinning: a
+            # private hostname must not rebind to metadata after validation.
+            self.assertTrue(ips)
+            self.assertTrue(set(ips).issubset({"127.0.0.1", "::1"}))
         finally:
             if previous is None:
                 os.environ.pop("SCRIPTSENTRY_ALLOW_PRIVATE_TARGETS", None)

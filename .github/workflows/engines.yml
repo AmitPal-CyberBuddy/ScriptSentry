@@ -1,0 +1,44 @@
+name: Optional scanner engines
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  adapters:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SCRIPTSENTRY_ENGINE_LIVE_TESTS: "1"
+      NUCLEI_VERSION: "3.11.1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install Python dependencies and nmap
+        run: |
+          python -m pip install -r requirements.txt 'PyYAML>=6.0.2,<7'
+          sudo apt-get update
+          sudo apt-get install -y nmap
+      - name: Install pinned Nuclei (verify upstream release checksum)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .cache/engine-ci
+          cd .cache/engine-ci
+          gh release download "v${NUCLEI_VERSION}" --repo projectdiscovery/nuclei \
+            --pattern "nuclei_${NUCLEI_VERSION}_linux_amd64.zip" \
+            --pattern "nuclei_${NUCLEI_VERSION}_checksums.txt"
+          grep " nuclei_${NUCLEI_VERSION}_linux_amd64.zip$" "nuclei_${NUCLEI_VERSION}_checksums.txt" | sha256sum --check
+          unzip "nuclei_${NUCLEI_VERSION}_linux_amd64.zip" nuclei
+          chmod +x nuclei
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Real engines against controlled loopback fixtures only
+        run: |
+          command -v nmap
+          command -v nuclei
+          python -m unittest tests.test_scan_engines tests.test_engine_live -v
